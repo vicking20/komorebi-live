@@ -5,6 +5,8 @@ import { createVehicle } from './vehicle.js';
 import { createInput } from './input.js';
 import { createCameras } from './camera.js';
 import { createRace, ghostPose } from './race.js';
+import { createMulti } from './multi.js';
+import { createGhost } from '../assets/car/ghost.js';
 import { createDrift } from './drift.js';
 import { store } from './store.js';
 import { CAR } from '../assets/car/spec.js';
@@ -22,14 +24,30 @@ async function savePicture(blob) {
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 20000);
 }
 
-export function createGame({ engine, world, car, ghostCar, audio, ui, fx, canvas, quality }) {
+export function createGame({ engine, world, car, ghostCar, audio, ui, fx, canvas, quality, set }) {
   const { layout } = world, tmpN = { x: 0, y: 1, z: 0 }, tmpS = {};
   let wetGrip = 1;
+  const carBodies = [];
   const physWorld = {
     heightAt: layout.heightAt,
     normalAt: (x, z, out) => { layout.normalAt(x, z, tmpN); out[0] = tmpN.x; out[1] = tmpN.y; out[2] = tmpN.z; return out; },
     surfaceAt: (x, z) => { const s = layout.surfaceAt(x, z, tmpS), o = DRY[s.type] || (DRY[s.type] = {}); o.type = s.type; o.grip = s.grip * wetGrip; o.roughness = s.roughness; o.drag = s.drag; return o; },
-    collide: layout.collide,
+    collide: (x, z, r, out) => {
+      const c = layout.collide(x, z, r, out);
+      let depth = c ? c.depth : 0, nx = c ? c.nx : 0, nz = c ? c.nz : 0, kind = c ? c.type : '';
+      for (let i = 0; i < carBodies.length; i++) {
+        const p = carBodies[i], fx = Math.sin(p.heading), fz = Math.cos(p.heading);
+        for (let k = -1; k <= 1; k += 2) {
+          const dx = x - p.x - fx * k * 1.05, dz = z - p.z - fz * k * 1.05, reach = r + 0.95, d2 = dx * dx + dz * dz;
+          if (d2 >= reach * reach) continue;
+          const d = Math.sqrt(d2) || 1e-6, dep = reach - d;
+          if (dep > depth) { depth = dep; nx = dx / d; nz = dz / d; kind = 'car'; }
+        }
+      }
+      if (!c && depth <= 0) return null;
+      out.nx = nx; out.nz = nz; out.depth = depth; out.type = kind;
+      return out;
+    },
   };
   const vehicle = createVehicle({ spec: CAR, world: physWorld }), st = vehicle.state;
   const heading = () => { const [x, y, z, w] = st.quat; return Math.atan2(2 * (x * z + w * y), 1 - 2 * (x * x + y * y)); };
@@ -40,6 +58,49 @@ export function createGame({ engine, world, car, ghostCar, audio, ui, fx, canvas
   const found = new Set(store.get('lanterns') || []);
   const bests = () => store.get('bests') || {};
   const settings = () => ui.settings;
+
+  const remotes = new Map();
+  const raceState = { route: '', sent: 0, accepted: [], declined: [], timer: 0, invite: null };
+  let multiStatus = {}, sendT = 0, raceStarting = false;
+  const refreshInfo = () => ui.setInfo({ multi: { ...multiStatus, race: { route: raceState.route, sent: raceState.sent, accepted: raceState.accepted, declined: raceState.declined } } });
+  const multi = createMulti({
+    onPose: (id, p) => {
+      let r = remotes.get(id);
+      if (!r) {
+        const peer = multi.peers.find(q => q.id === id);
+        r = { car: createGhost(engine, set, peer?.color || '#b32c17'), target: { x: p[0], z: p[1], heading: p[2] }, at: g.time };
+        remotes.set(id, r);
+      }
+      r.target.x = p[0]; r.target.z = p[1]; r.target.heading = p[2]; r.at = g.time;
+    },
+    onLeave: id => { const r = remotes.get(id); if (r) { engine.scene.remove(r.car.root); remotes.delete(id); } },
+    onInvite: m => {
+      if (!multi.self || m.from === multi.self.id) return;
+      const R = layout.routes.find(r => r.id === m.route) || layout.routes[0];
+      raceState.invite = { id: m.from, name: m.name, route: m.route, w: m.w };
+      ui.setInfo({ invite: { id: m.from, from: m.name, route: R?.name || 'a race' } });
+    },
+    onAnswer: m => {
+      const list = m.ok ? raceState.accepted : raceState.declined;
+      if (!list.some(x => x.id === m.from)) list.push({ id: m.from, name: m.name });
+      ui.toast(m.ok ? `${m.name} accepted` : `${m.name} declined`);
+      refreshInfo();
+    },
+    onRace: m => {
+      if (raceStarting || !multi.active) return;
+      const R = layout.routes.find(r => r.id === m.route) || layout.routes[0];
+      ui.toast(`Race: ${R.name}`);
+      raceState.invite = null; raceState.sent = 0; raceState.timer = 0;
+      ui.setInfo({ invite: null }); refreshInfo();
+      enterRace(R, m.w, m.at);
+    },
+    onFinish: m => ui.toast(`${m.from}: ${time(m.time)}`),
+    onStatus: s => {
+      multiStatus = s;
+      ui.setInfo({ multi: { ...s, race: { route: raceState.route, sent: raceState.sent, accepted: raceState.accepted, declined: raceState.declined } }, online: s.state === 'online' ? multi.count : 0 });
+      if (s.state === 'error') ui.toast(s.error);
+    },
+  });
 
   function place(p, speed = 0) { vehicle.reset(p.x, p.z, p.heading, speed); vehicle.clearTrail(); cams.snap(); engine.post.reset = true; engine.probe.warm = 0; engine.shadows.force = true; car.update(st); }
 
@@ -59,7 +120,7 @@ export function createGame({ engine, world, car, ghostCar, audio, ui, fx, canvas
 
   async function play({ mode, route, conditions }) {
     await cut(async () => {
-      setConditions(conditions || g.cond); ghostCar && (ghostCar.root.visible = false); g.drift.reset(); g.race = null; g.countdown = null; g.hudOff = false; g.missed = 0; g.kind = mode; g.sections = [];
+      setConditions(conditions || g.cond); ghostCar && (ghostCar.root.visible = false); g.drift.reset(); g.race = null; g.countdown = null; g.raceAt = 0; g.multiRace = false; g.hudOff = false; g.missed = 0; g.kind = mode; g.sections = [];
       if (mode === 'free') { place(world.freeStart || home); }
       else { const R = layout.routes.find(r => r.id === route) || layout.routes[0]; g.race = createRace(R, mode === 'time' ? store.get('ghost:' + R.id) : null); place(R.start); g.countdown = 3.4; world.gates?.show(R); }
       if (mode === 'free') world.gates?.hide();
@@ -68,8 +129,29 @@ export function createGame({ engine, world, car, ghostCar, audio, ui, fx, canvas
   }
   g.music = m => audio?.music?.play(m === 'drive' ? (g.cond === 'moon' ? 'night' : 'roam') : m);
 
+  async function enterRace(R, w, at) {
+    if (raceStarting) return;
+    raceStarting = true;
+    try {
+      await play({ mode: 'time', route: R.id, conditions: w || g.cond });
+      g.raceAt = at;
+      g.multiRace = true;
+    } finally { raceStarting = false; }
+  }
+  function startMultiRace(route, w, ids = null) {
+    if (!multi.active) return;
+    const R = layout.routes.find(r => r.id === route) || layout.routes[0];
+    const at = Date.now() + 4500;
+    multi.race({ route: R.id, w: w || g.cond, at }, ids);
+    raceState.sent = 0; raceState.timer = 0; raceState.invite = null;
+    ui.setInfo({ invite: null }); refreshInfo();
+    enterRace(R, w, at);
+  }
+
   function finish() {
-    const R = g.race.route, all = bests(), old = all[R.id] || {}; g.mode = 'result'; input.enable(false); g.resultT = 0; audio.oneShot('finish'); cams.orbit.yaw = Math.atan2(cams.camera.position.x - st.pos[0], cams.camera.position.z - st.pos[2]); Object.assign(cams.orbit, { pitch: 0.16, dist: 6.2, auto: 0.12, shift: -1.1, roll: 0, lift: 0 }); g.camTo = null;
+    const R = g.race.route, all = bests(), old = all[R.id] || {};
+    if (g.multiRace) { g.multiRace = false; multi.finish({ route: R.id, time: g.race.time }); }
+    g.mode = 'result'; input.enable(false); g.resultT = 0; audio.oneShot('finish'); cams.orbit.yaw = Math.atan2(cams.camera.position.x - st.pos[0], cams.camera.position.z - st.pos[2]); Object.assign(cams.orbit, { pitch: 0.16, dist: 6.2, auto: 0.12, shift: -1.1, roll: 0, lift: 0 }); g.camTo = null;
     const medals = world.medals[R.id];
     if (g.kind === 'time') {
       const t = g.race.time, best = old.time ?? null, prev = g.race.best, splits = g.race.splits, S = 4, sections = []; let last = 0;
@@ -90,7 +172,7 @@ export function createGame({ engine, world, car, ghostCar, audio, ui, fx, canvas
   function resetCar() { const p = g.race ? g.race.resetPose() : nearestPose(); place(p); ui.toast('Back on the lane', { icon: 'reset' }); }
   function nearestPose() { const r = layout.nearestRoad(st.pos[0], st.pos[2]); if (!r?.road) return home; const R = r.road, i = Math.max(0, Math.min(R.n - 1, Math.round(r.s / R.step))); const h = Math.atan2(R.tx[i], R.tz[i]), a = Math.abs(Math.atan2(Math.sin(h - heading()), Math.cos(h - heading()))); return { x: R.x[i], z: R.z[i], heading: a > Math.PI / 2 ? h + Math.PI : h }; }
 
-  function toMenu(to = 'menu') { return cut(async () => { g.mode = 'menu'; g.countdown = null; g.rev = 0; g.race = null; g.kind = null; g.photo = null; g.paused = false; world.gates?.hide(); ghostCar && (ghostCar.root.visible = false); engine.post.settings.dof = null; engine.post.settings.exposure = 1; atHome(to); input.enable(false); audio.oneShot('uiBack'); g.music('menu'); }); }
+  function toMenu(to = 'menu') { return cut(async () => { g.mode = 'menu'; g.countdown = null; g.raceAt = 0; g.multiRace = false; g.rev = 0; g.race = null; g.kind = null; g.photo = null; g.paused = false; raceState.timer = 0; raceState.invite = null; ui.setInfo({ invite: null }); for (const r of remotes.values()) r.car.root.visible = false; world.gates?.hide(); ghostCar && (ghostCar.root.visible = false); engine.post.settings.dof = null; engine.post.settings.exposure = 1; atHome(to); input.enable(false); audio.oneShot('uiBack'); g.music('menu'); }); }
   const CAMS = { title: { yaw: 1.30, pitch: 0.44, dist: 9.4, fov: 42, shift: 0.1, auto: 0.006 }, menu: { yaw: 0.72, pitch: 0.075, dist: 5.6, fov: 44, shift: -1.15, auto: 0.02 }, garage: { yaw: 0.95, pitch: 0.12, dist: 5.4, fov: 42, shift: -0.95, auto: 0.09 }, routes: { yaw: 2.3, pitch: 0.16, dist: 7.4, fov: 44, shift: -1.2, auto: 0.02 }, conditions: { yaw: 2.75, pitch: 0.12, dist: 7.8, fov: 48, shift: -1.0, auto: 0.02 }, settings: { yaw: 0.72, pitch: 0.075, dist: 5.6, fov: 44, shift: -1.15, auto: 0.02 } };
   function menuCam(name, smooth = false) { const c = CAMS[name]; if (!c) return; if (smooth) g.camTo = { ...c }; else { Object.assign(cams.orbit, c); g.camTo = null; } }
 
@@ -114,6 +196,12 @@ export function createGame({ engine, world, car, ghostCar, audio, ui, fx, canvas
   function applyPhoto() { const p = g.photo; if (!p) return; cams.orbit.fov = p.fov; cams.orbit.roll = p.tilt * Math.PI / 180; const S = engine.post.settings; S.dof = { focus: p.focus, aperture: 2.2 / Math.max(p.aperture, 1) }; S.exposure = Math.pow(2, p.exposure); }
   async function savePhoto() { audio.oneShot('shutter'); g.saveNext = true; }
 
+  async function copyInvite() {
+    const code = multi.room; if (!code) return;
+    const http = /^https?:/.test(location.protocol), text = http ? `${location.origin}${location.pathname}?room=${code}` : code;
+    try { await navigator.clipboard.writeText(text); ui.toast(http ? 'Invite link copied' : 'Room code copied'); } catch { ui.toast(code); }
+  }
+
   function onAction(name, p = {}) {
     if (name === 'start') { audio.resume?.(); g.music('menu'); g.want = 'menu'; cut(() => atHome(g.want)); }
     else if (name === 'screen') { if (g.mode === 'menu') { g.want = p.name; if (p.name === 'title') cut(onBridge); else if (!g.bridge) menuCam(p.name, true); } else if (p.name === 'garage') menuCam('garage'); }
@@ -121,6 +209,20 @@ export function createGame({ engine, world, car, ghostCar, audio, ui, fx, canvas
     else if (name === 'restart') play({ mode: g.kind, route: g.race?.route.id, conditions: g.cond }); else if (name === 'reset') { resume(); resetCar(); }
     else if (name === 'quit') toMenu(p.to); else if (name === 'settings') applySettings();
     else if (name === 'garage') applyGarage(p); else if (name === 'conditions') { if (g.cond !== p.id) setConditions(p.id); }
+    else if (name === 'multiDrop') { if (!multi.active || multi.room !== 'WORLD') multi.join('WORLD'); play({ mode: 'free' }); }
+    else if (name === 'multiJoin') { multi.join(p.code); play({ mode: 'free' }); }
+    else if (name === 'multiLeave') multi.close();
+    else if (name === 'multiCopy') copyInvite();
+    else if (name === 'multiPanel') { if (g.mode === 'drive') { pause(); ui.setScreen('multi', { from: 'pause' }); } else ui.setScreen('multi'); }
+    else if (name === 'multiInvite') {
+      if (!multi.active || !multi.peers.length) return ui.toast('No other drivers online');
+      raceState.route = p.route; raceState.sent = 1; raceState.timer = 6; raceState.accepted = []; raceState.declined = [];
+      multi.invite(null, { route: p.route, name: multi.self?.name, w: g.cond });
+      ui.toast('Race invite sent'); refreshInfo();
+    }
+    else if (name === 'multiStart') startMultiRace(p.route, g.cond);
+    else if (name === 'multiAccept') { multi.answer(p.id, true); raceState.invite = null; ui.setInfo({ invite: null }); ui.toast('Accepted — waiting at the start'); }
+    else if (name === 'multiDecline') { multi.answer(p.id, false); raceState.invite = null; ui.setInfo({ invite: null }); ui.toast('Declined'); }
     else if (name === 'photo') { if (p.open === true) openPhoto(); else if (p.open === false) { g.photo = null; Object.assign(cams.orbit, { roll: 0, fov: 44 }); engine.post.settings.dof = null; engine.post.settings.exposure = 1; ui.setScreen('pause', { mode: g.kind, name: g.race ? g.race.route.name : spot() }); } else if (p.photo) { Object.assign(g.photo, p.photo); applyPhoto(); } }
     else if (name === 'photoSave') savePhoto(); else if (name === 'camera') onKey('camera');
     else if (name === 'sound') audio.oneShot(p.name);
@@ -140,15 +242,23 @@ export function createGame({ engine, world, car, ghostCar, audio, ui, fx, canvas
     if (g.lit) { g.lit.t += dt; world.props?.setLantern?.(g.lit.i, Math.min(1, g.lit.t / 1.6)); if (g.lit.t > 1.6) g.lit = null; }
   }
 
-  const hud = { speed: 0, rpm: 0, rpmMax: 9000, redline: 8500, gear: 1, x: 0, z: 0, heading: 0, time: 0, delta: null, progress: 0, checkpoint: 0, countdown: null, wrongWay: false, drift: { score: 0, chain: 0, multiplier: 1, hold: 0 } };
+  const hud = { speed: 0, rpm: 0, rpmMax: 9000, redline: 8500, gear: 1, x: 0, z: 0, heading: 0, time: 0, delta: null, progress: 0, checkpoint: 0, countdown: null, wrongWay: false, dots: [], drift: { score: 0, chain: 0, multiplier: 1, hold: 0 } };
   const snd = { rpm: 900, throttle: 0, gear: 1, speed: 0, wheels: st.wheels, impact: 0, airborne: false, cameraMode: 'chase', forest: 1, rain: 0, wind: 0.4, paused: false }; const gp = { x: 0, z: 0, heading: 0 };
   let wasGear = 1; g.fade = 0; g.fadeTo = 1;
 
   function frame(dt) {
     dt = Math.min(dt, 0.1); g.time += dt; const inp = input.poll(dt); inp.autoGears = settings().gears !== 'manual' || input.device === 'touch';
     const driving = g.mode === 'drive' && !g.paused;
+    if (raceState.timer > 0 && multi.active && (raceState.timer -= dt) <= 0) {
+      raceState.timer = 0;
+      if (raceState.accepted.length) startMultiRace(raceState.route, g.cond, raceState.accepted.map(x => x.id));
+      else { raceState.sent = 0; ui.toast('No one accepted'); refreshInfo(); }
+    }
+    carBodies.length = 0;
+    for (const r of remotes.values()) if (g.time - r.at < 3) carBodies.push(r.target);
     if (driving || g.mode === 'result') {
-      if (g.countdown !== null) { g.countdown -= dt; const c = Math.ceil(g.countdown); if (c !== g.lastCount) { g.lastCount = c; audio.oneShot(c > 0 ? 'countdown' : 'go'); } g.rev += (inp.throttle - g.rev) * Math.min(1, dt * 6); inp.throttle = 0; inp.brake = 0; inp.handbrake = 1; inp.steer = 0; if (g.countdown <= 0) { g.countdown = null; g.race.start(); } }
+      if (g.raceAt) g.countdown = Math.max(0, (g.raceAt - Date.now()) / 1000);
+      if (g.countdown !== null) { if (!g.raceAt) g.countdown -= dt; const c = Math.ceil(g.countdown); if (c !== g.lastCount) { g.lastCount = c; audio.oneShot(c > 0 ? 'countdown' : 'go'); } g.rev += (inp.throttle - g.rev) * Math.min(1, dt * 6); inp.throttle = 0; inp.brake = 0; inp.handbrake = 1; inp.steer = 0; if (g.countdown <= 0) { g.countdown = null; g.raceAt = 0; g.race.start(); } }
       if (g.mode === 'result') { inp.throttle = 0; inp.brake = 0.7; inp.steer = 0; inp.handbrake = Math.abs(st.speed) < 2 ? 1 : 0; }
       vehicle.step(dt, inp); const v = st;
       if (st.impact > 1.2) { cams.addShake(Math.min(1, st.impact * 0.09) * g.shake); input.rumble(st.impact * 0.12, st.impact * 0.08, 140); }
@@ -160,6 +270,8 @@ export function createGame({ engine, world, car, ghostCar, audio, ui, fx, canvas
     } else if (g.mode === 'menu') { vehicle.step(dt, { throttle: 0, brake: 1, steer: 0, handbrake: 1, gearUp: false, gearDown: false, autoGears: true }); }
     const target = inp.brake > 0.05 && driving ? 1 : 0; car.uniforms.uBrake.value += (target - car.uniforms.uBrake.value) * Math.min(1, dt * 18); if (driving) car.uniforms.uDirt.value = Math.max(0.12, Math.min(1, car.uniforms.uDirt.value + dt * (g.cond === 'rain' ? -0.012 : 0.0016) * Math.min(1, Math.abs(st.speed) / 12)));
     car.update(st);
+    if ((sendT -= dt) <= 0 && multi.active) { sendT = 0.05; multi.pose([st.pos[0], st.pos[2], heading(), st.speed]); }
+    for (const r of remotes.values()) { const seen = g.mode === 'drive' && g.time - r.at < 4; r.car.root.visible = seen; if (seen) r.car.move(r.target, layout, dt); }
     if (ghostCar) { const gh = g.race?.best?.ghost, on = driving && g.kind === 'time' && gh && g.countdown === null && ghostPose(gh, g.race.time, gp); ghostCar.root.visible = !!on; if (on) ghostCar.pose(gp, layout, dt); }
 
     // camera
@@ -171,6 +283,8 @@ export function createGame({ engine, world, car, ghostCar, audio, ui, fx, canvas
     fx?.update(g.paused ? 0 : dt, cams.camera, st); world.update(cams.camera, dt, g.time);
     const rpm = g.countdown === null ? st.rpm : 950 + g.rev * 6900; snd.rpm = rpm; snd.throttle = g.countdown === null ? st.throttle : g.rev; snd.gear = st.gear; snd.speed = Math.abs(st.speed); snd.impact = st.impact; snd.airborne = st.airborne; snd.cameraMode = !driving ? 'cinematic' : cams.state.view === 'cockpit' || cams.state.view === 'bonnet' ? 'cockpit' : 'chase'; snd.condition = g.cond; snd.impactKind = st.impactKind; { const w = world.creekNear(st.pos[0], st.pos[2]), m = cams.camera.matrixWorld.elements; snd.water = w.near; const dx = w.x - m[12], dz = w.z - m[14]; snd.waterPan = (dx * m[0] + dz * m[2]) / Math.max(4, Math.hypot(dx, dz)); } snd.rain = g.cond === 'rain' ? 1 : 0; snd.wind = G.uWind.value.z; snd.paused = g.paused; snd.forest = world.forestAt?.(st.pos[0], st.pos[2]) ?? 0.8; audio.update(dt, snd);
     if (g.mode === 'drive' && !g.paused) {
+      hud.dots.length = 0;
+      if (multi.active) for (const p of multi.peers) if (p.pose) hud.dots.push({ x: -p.pose[0], y: -p.pose[1], color: p.color });
       hud.speed = Math.abs(st.speed); hud.rpm = rpm; hud.gear = g.countdown === null ? st.gear : 1; hud.x = st.pos[0]; hud.z = st.pos[2]; hud.heading = heading(); const r = g.race; hud.time = r ? r.time : 0; hud.delta = r ? r.delta : null; hud.progress = r ? r.progress : 0; hud.checkpoint = r ? r.next : 0; hud.countdown = g.countdown === null ? null : Math.max(0, Math.ceil(g.countdown)); hud.wrongWay = r ? r.wrongWay : false; const d = g.drift.state; hud.drift.score = d.score; hud.drift.chain = d.chain; hud.drift.multiplier = d.multiplier; hud.drift.hold = d.hold; ui.update(hud);
     }
     // fades run on real time
@@ -181,5 +295,5 @@ export function createGame({ engine, world, car, ghostCar, audio, ui, fx, canvas
   }
   document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
   onBridge();
-  return { frame, onAction, vehicle, cams, input, state: g, play, toMenu, setConditions, applySettings, applyGarage, place, found };
+  return { frame, onAction, vehicle, cams, input, state: g, play, toMenu, setConditions, applySettings, applyGarage, place, found, multi };
 }

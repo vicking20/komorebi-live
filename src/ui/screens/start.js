@@ -46,6 +46,7 @@ export function menu(ctx, { focus = 0 } = {}) {
     [MODES.time.name, () => ctx.go('routes', { mode: 'time' }), t(MODES.time.text) + '.'],
     [MODES.drift.name, () => ctx.go('routes', { mode: 'drift' }), t(MODES.drift.text) + '.'],
     ['Garage', () => ctx.go('garage'), 'Paint and rims for your Hayate.'],
+    ['Multiplayer', () => ctx.emit('multiDrop'), 'Drop into the shared world and drive with others.'],
     ['Settings', () => ctx.go('settings'), 'Graphics, camera, sound and controls.'],
   ], line);
   const el = h('section.screen.s-menu', { 'aria-label': 'Main menu' }, h('div.word', { html: wordmark() }), h('div.foot', {}, nav, line), hints(['ok', 'Select']));
@@ -56,6 +57,7 @@ export function menu(ctx, { focus = 0 } = {}) {
 export function pause(ctx, { mode = 'free', name = '' } = {}) {
   const items = [
     ['Resume', () => ctx.emit('resume')],
+    ['Race together', () => ctx.emit('multiPanel')],
     mode === 'free' ? ['Weather and light', () => ctx.go('conditions', { mode, from: 'pause' })] : ['Restart', () => ctx.send('restart')],
     ['Back to the lane', () => ctx.emit('reset')],
     ['Photo mode', () => ctx.emit('photo', { open: true })],

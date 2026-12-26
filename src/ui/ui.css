@@ -225,6 +225,26 @@
 .choice button[aria-checked=true]::after { transform: none; }
 .choice.is-focus button::after { background: var(--shu); }
 
+.s-multi { background: linear-gradient(90deg, rgba(var(--ink), .78), rgba(var(--ink), .2) 62%, rgba(var(--ink), 0)); }
+.s-multi .line { margin-top: 1rem; }
+.s-multi button:disabled { opacity: .35; pointer-events: none; }
+.s-multi .sets { top: 18rem; }
+.code-row { display: flex; align-items: center; justify-content: space-between; gap: 2rem; }
+.code-row .choice { gap: 2rem; }
+.code { width: 12rem; padding: .4rem .6rem; border: 0; border-bottom: 1px solid var(--faint); background: transparent; color: var(--paper); font: inherit; font-size: 1.5rem; letter-spacing: .16em; text-transform: uppercase; pointer-events: auto; user-select: text; -webkit-user-select: text; }
+.code::placeholder { color: var(--faint); }
+.code:focus { border-color: var(--shu); }
+.drivers { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; margin-top: .5rem; }
+.driver { display: flex; align-items: center; gap: .5rem; font-size: 1.125rem; color: var(--soft); }
+.driver i { width: .75rem; height: .75rem; border-radius: 50%; box-shadow: 0 0 0 1px rgba(var(--ink), .7); }
+.s-multi > .line:last-of-type { position: absolute; left: var(--edge); top: 42rem; }
+
+.online { position: absolute; left: var(--m); bottom: calc(var(--m) + 11.75rem); font-size: 1.0625rem; font-weight: 350; color: var(--paper); text-shadow: 0 0 1rem rgba(var(--ink), .8); pointer-events: auto; }
+.online[hidden] { display: none; }
+.invite { position: absolute; right: var(--edge); top: 40%; display: flex; flex-direction: column; gap: .75rem; min-width: 20rem; padding: 1.25rem 1.5rem; border-left: 2px solid var(--shu); background: rgba(var(--ink), .82); font-size: 1.25rem; font-weight: 300; }
+.invite .choice { gap: 2rem; }
+.invite .act { color: var(--paper); }
+
 .keys { width: 100%; border-collapse: collapse; font-size: 1.25rem; }
 .keys th, .keys td { padding: .6rem 1rem .6rem 0; text-align: left; font-weight: 300; border-bottom: 1px solid var(--hair); }
 .keys thead th { color: var(--soft); font-size: 1rem; font-weight: 350; }
@@ -366,6 +386,8 @@
 /* Thumbs own the lower corners, so the instruments move up. This also holds for tablets. */
 [data-input=touch] .hud { --m: 1.25rem; }
 [data-input=touch] .minimap { left: max(var(--m), env(safe-area-inset-left)); bottom: auto; top: var(--m); }
+[data-input=touch] .online { left: max(var(--m), env(safe-area-inset-left)); bottom: auto; top: calc(var(--m) + 8.75rem); }
+[data-input=touch] .invite { right: var(--m); top: auto; bottom: 4rem; min-width: 0; }
 [data-input=touch] .speed { right: max(var(--m), env(safe-area-inset-right)); bottom: auto; top: 4rem; }
 [data-input=touch] .place { left: calc(max(1.25rem, env(safe-area-inset-left)) + 13.5rem); }
 [data-input=touch] .feed, [data-input=touch] .hud:not([data-kind=free]) ~ .feed { left: max(1.25rem, env(safe-area-inset-left)); top: 14.5rem; }

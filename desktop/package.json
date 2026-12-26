@@ -1,0 +1,15 @@
+{
+  "name": "komorebi-desktop",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Desktop window for KOMOREBI (Chromium). Loads the local build or a URL.",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "start:local": "electron . --url=../KOMOREBI.html",
+    "start:dev": "electron . --url=http://127.0.0.1:5175"
+  },
+  "devDependencies": {
+    "electron": "^33.2.0"
+  }
+}

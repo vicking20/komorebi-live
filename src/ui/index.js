@@ -67,20 +67,21 @@ import { garage } from './screens/garage.js';
 import { settings } from './screens/settings.js';
 import { result } from './screens/result.js';
 import { photo } from './screens/photo.js';
+import { multi } from './screens/multi.js';
 
 export * from './data.js';
 export { medalFor } from './screens/route.js';
 
 // Screens that show a way back next to their title on touch devices.
-const BACK = ['routes', 'conditions', 'garage', 'settings'];
-const SCREENS = { loading, title, menu, routes, conditions, garage, settings, pause, result, photo };
+const BACK = ['routes', 'conditions', 'garage', 'settings', 'multi'];
+const SCREENS = { loading, title, menu, routes, conditions, garage, settings, pause, result, photo, multi };
 
 export function createUI(root, { store, onAction = () => {} } = {}) {
   const memory = new Map(), db = store || { get: k => memory.get(k), set: (k, v) => memory.set(k, v) };
   const style = h('style'); style.textContent = css; document.head.append(style);
   document.documentElement.classList.add('ui-root');
 
-  const stage = h('div.stage'), feed = h('div.feed', { role: 'status' }), place = h('p.place');
+  const stage = h('div.stage'), feed = h('div.feed', { role: 'status' }), place = h('p.place'), inviteBox = h('div.invite');
   const turnHint = () => h('div.rotate', {}, icon(ICONS.rotate), h('p', {}, 'Turn your device sideways'), h('button', { type: 'button', tabindex: '-1', onclick: () => hold(false) }, 'To the pause menu'));
   const ui = h('div.ui');
   const saved = db.get('settings'); if (saved && !saved.version) { saved.version = 2; saved.quality = { medium: 'auto', high: 'medium', ultra: 'high' }[saved.quality] ?? saved.quality; } // the first version had four levels, and each of them drew less
@@ -140,8 +141,10 @@ export function createUI(root, { store, onAction = () => {} } = {}) {
     ui.classList.toggle('is-driving', !n && !!hudKind);
     if (BACK.includes(n)) cur.el.prepend(h('button.back', { type: 'button', tabindex: '-1', 'aria-label': 'Back', onclick: goBack }, icon(ICONS.chevronLeft)));
     if (cur) stage.append(cur.el);
-    nav.setScope(cur?.el || null, cur?.first);
+    setScope(inviteBox.childElementCount ? inviteBox.querySelector('button') : cur?.first);
   }
+
+  function setScope(first) { nav.setScope(cur ? (inviteBox.childElementCount ? [cur.el, inviteBox] : cur.el) : null, first); }
 
   function toast(text, { kind, icon: ic } = {}) {
     if (kind === 'place') {
@@ -160,7 +163,17 @@ export function createUI(root, { store, onAction = () => {} } = {}) {
   nav.setMode(touchFirst ? 'touch' : 'keys');
   stage.addEventListener('ui-back', back);
   upright.addEventListener('change', checkUpright);
-  ui.append(hud.el, place, stage, feed, turn);
+  function showInvite(inv) {
+    inviteBox.replaceChildren();
+    if (!inv) return;
+    inviteBox.append(
+      h('p', {}, inv.from ? `${inv.from} invited you to ${inv.route || 'a race'}` : `Race: ${inv.route || ''}`),
+      h('div.choice', {},
+        h('button.act', { type: 'button', 'data-f': true, onclick: () => emit('multiAccept', inv) }, 'Accept'),
+        h('button.act', { type: 'button', 'data-f': true, onclick: () => emit('multiDecline', inv) }, 'Decline')));
+    setScope(inviteBox.querySelector('button'));
+  }
+  ui.append(hud.el, place, stage, feed, inviteBox, turn);
   root.append(ui);
 
   return {
@@ -177,7 +190,12 @@ export function createUI(root, { store, onAction = () => {} } = {}) {
     update(state) { if (!cur && hudKind) hud.update(state); },
     setProgress(p, label) { if (name === 'loading') cur.progress(Math.min(1, Math.max(0, p)), label); },
     setMap(m) { map = normalizeMap(m); hud.setMap(map); },
-    setInfo(o) { Object.assign(info, o); },
+    setInfo(o) {
+      Object.assign(info, o);
+      if (o.multi && name === 'multi') cur.render?.();
+      if (o.online !== undefined) hud.setOnline(o.online);
+      if (o.invite !== undefined) showInvite(o.invite);
+    },
     setLantern(id) { const l = map.lanterns.find(l => l.id === id); if (l) { l.found = true; hud.minimap.redraw(); } },
     setPhoto(key, value) { if (name === 'photo') cur.set(key, value); },
     /** For stills: jump a running animation to its end. */

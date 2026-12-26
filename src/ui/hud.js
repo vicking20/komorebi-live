@@ -38,12 +38,13 @@ export function createHud({ emit, settings, onPause }) {
   const drift = h('div.drift', { 'aria-hidden': 'true' }, totalEl, chainEl, hold);
 
   const count = h('p.count', { 'aria-live': 'assertive' }), wrong = h('p.wrong', {}, icon(ICONS.turn), h('span', {}, 'Wrong way'));
+  const online = h('button.online', { type: 'button', 'data-f': true, onclick: () => emit('multiPanel') });
   const mini = createMinimap(184), pad = createTouch(emit, onPause);
-  const el = h('div.hud', {}, h('i.shade'), mini.el, speed, race, drift, count, wrong, pad.el);
+  const el = h('div.hud', {}, h('i.shade'), mini.el, online, speed, race, drift, count, wrong, pad.el);
 
   // Last written values
   let kind = null, map = null, red = 0, kmh = -1, gearNow = '', hot = null, cs = -1, dcs = NaN, mode = '', chainNow = -1, multNow = -1, scoreNow = -1;
-  let revs = -1, prog = -1, holdNow = -1, wrongNow = false, countNow = null, slow = null, tShown = 0, lastT = 0, turn = false, units = '', compact = null, active = null, carX = 0, carZ = 0;
+  let revs = -1, prog = -1, holdNow = -1, wrongNow = false, countNow = null, slow = null, tShown = 0, lastT = 0, turn = false, units = '', compact = null, active = null, carX = 0, carZ = 0, onlineNow = -1;
 
   function setRed(r) { red = r; dim.innerHTML = lit.innerHTML = ruler(r); }
   setRed(0.88);
@@ -61,6 +62,7 @@ export function createHud({ emit, settings, onPause }) {
   return {
     el, minimap: mini,
     setMap(m) { map = m; mini.setMap(m); },
+    setOnline(n) { if (n !== onlineNow) { onlineNow = n; online.textContent = n > 1 ? `${n} online` : ''; online.hidden = n <= 1; } },
     resetTouch: pad.reset,
 
     /** kind: 'free' | 'time' | 'drift'. data: { route: id } */
@@ -99,7 +101,7 @@ export function createHud({ emit, settings, onPause }) {
       if (isHot !== hot) { hot = isHot; gearEl.classList.toggle('is-hot', hot); }
 
       carX = s.x; carZ = s.z;
-      if (first) mini.update(s.x, s.z, s.heading, clamp(Math.abs(s.speed) / 60, 0, 1), s.checkpoint || 0);
+      if (first) mini.update(s.x, s.z, s.heading, clamp(Math.abs(s.speed) / 60, 0, 1), s.checkpoint || 0, s.dots);
 
       if (kind === 'time' && second) {
         const c = Math.max(0, Math.floor((s.time || 0) * 100));

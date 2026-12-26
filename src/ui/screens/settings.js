@@ -1,7 +1,7 @@
 // Settings. One list per topic, topics change with Q / E, LB / RB or a click.
 import { h } from '../dom.js';
 import { t, LANGUAGES } from '../lang.js';
-import { QUALITY } from '../data.js';
+import { QUALITY, FRAME_RATES } from '../data.js';
 import { slider, choice, hints } from '../widgets.js';
 
 const off = v => (v === 0 ? 'Off' : v + ' %');
@@ -33,6 +33,7 @@ export function settings(ctx, { from, tab = 0 } = {}) {
     ['Graphics', () => [
       pick('quality', 'Quality', QUALITY, s.quality !== 'auto' ? 'Some details follow with the next start' : autoQuality ? t('Auto runs on {0} right now', t(autoQuality)) : 'Auto adapts to the frame rate'),
       slide('renderScale', 'Resolution', 'Lower is faster, the picture is scaled up', { min: 50 }),
+      pick('frameRate', 'Frame rate', FRAME_RATES, s.frameRate === 'uncapped' ? 'Renders as fast as possible, may use more power' : s.frameRate === 'monitor' ? 'Matches your screen' : 'Limits frames to save power and keep timing steady'),
       slide('motionBlur', 'Motion blur'),
       row('Language', null, choice({ label: 'Language', options: LANGUAGES, value: s.language, onInput: v => { set('language', v); ctx.go('settings', { from }); } })),
     ]],

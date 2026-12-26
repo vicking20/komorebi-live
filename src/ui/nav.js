@@ -10,11 +10,13 @@ const PAD = [[12, 'up'], [13, 'down'], [14, 'left'], [15, 'right']];
 export function createNav(root, { onBack, onPause, onTab, onAny, onSound }) {
   let scope = null, mode = '', padOn = false, raf = 0, lastFocus = null;
   const held = new Map(); // gamepad button or stick direction -> time of the next repeat
-  const live = () => scope && scope.isConnected;
+  const scopes = () => scope ? (Array.isArray(scope) ? scope : [scope]) : [];
+  const contains = el => scopes().some(s => s.contains(el));
+  const live = () => scopes().some(s => s.isConnected);
 
   const setMode = m => { if (m !== mode) { mode = m; root.dataset.input = m; } };
   const visible = el => el.offsetParent !== null && !el.disabled;
-  const items = () => [...scope.querySelectorAll('[data-f]')].filter(visible);
+  const items = () => scopes().flatMap(s => [...s.querySelectorAll('[data-f]')]).filter(visible);
 
   function focus(el, scroll = true) {
     if (!el) return;
@@ -23,7 +25,7 @@ export function createNav(root, { onBack, onPause, onTab, onAny, onSound }) {
   }
 
   function move(dir) {
-    const cur = scope.contains(document.activeElement) && document.activeElement.matches('[data-f]') ? document.activeElement : null;
+    const cur = contains(document.activeElement) && document.activeElement.matches('[data-f]') ? document.activeElement : null;
     const all = items();
     if (!all.length) return;
     if (!cur) return focus(all.includes(lastFocus) ? lastFocus : all[0]);
@@ -49,11 +51,12 @@ export function createNav(root, { onBack, onPause, onTab, onAny, onSound }) {
 
   function activate() {
     const el = document.activeElement;
-    if (scope.contains(el) && el.matches('[data-f]')) el.click(); else move('down');
+    if (contains(el) && el.matches('[data-f]')) el.click(); else move('down');
   }
 
   function onKey(e) {
     if (e.ctrlKey || e.metaKey || e.altKey || FOREIGN.test(e.key)) return;
+    if (document.activeElement?.tagName === 'INPUT' && e.key !== 'Escape') { setMode('keys'); return; }
     if (!live()) {
       if ((e.key === 'Escape' || e.key === 'p' || e.key === 'P') && !e.repeat && onPause()) { e.preventDefault(); e.stopImmediatePropagation(); }
       return;
@@ -71,14 +74,14 @@ export function createNav(root, { onBack, onPause, onTab, onAny, onSound }) {
   const onFocus = e => {
     lastFocus?.classList.remove('is-focus');
     const el = e.target.closest?.('[data-f]');
-    if (el && scope?.contains(el)) { lastFocus = el; el.classList.add('is-focus'); el._focus?.(); }
+    if (el && contains(el)) { lastFocus = el; el.classList.add('is-focus'); el._focus?.(); }
   };
   const onMove = e => {
     if (e.pointerType === 'touch') return;
     if (e.movementX || e.movementY) setMode('mouse');
     if (mode !== 'mouse' || !live()) return;
     const el = e.target.closest?.('[data-f]');
-    if (el && el !== document.activeElement && scope.contains(el) && !el.hasAttribute('data-noh')) focus(el, false);
+    if (el && el !== document.activeElement && contains(el) && !el.hasAttribute('data-noh')) focus(el, false);
   };
   const onClick = e => { if (mode === 'touch' && live() && onAny?.('Pointer')) { e.stopPropagation(); return; } if (live() && e.target.closest?.('[data-f]:not(.slider)')) onSound('uiSelect'); };
   const onDown = e => { setMode(e.pointerType === 'touch' ? 'touch' : 'mouse'); if (mode !== 'touch' && live() && onAny?.('Pointer')) e.preventDefault(); }; // a finger answers on release, so its tap cannot hit the menu below

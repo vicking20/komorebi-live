@@ -95,7 +95,7 @@ export function createMinimap(cssSize) {
   // Ring and car never move, so they are not part of the canvas.
   const el = h('div.minimap', { 'aria-hidden': 'true' }, canvas, h('span.car', { html: '<svg viewBox="-8 -11 16 20"><path d="M0-9Q5.5-2 6 7L0 4-6 7Q-5.5-2 0-9Z"/></svg>' }));
   let N = 0, C = 0, mask = null, sheet = null, k = 1, half = 0, map = null, route = null;
-  let lx = 1e9, lz = 0, lh = 0, lnext = -1, lzoom = 0;
+  let lx = 1e9, lz = 0, lh = 0, lnext = -1, lzoom = 0, ldots = '';
 
   function resize(px) {
     N = canvas.width = canvas.height = Math.round(px * dpr);
@@ -138,11 +138,11 @@ export function createMinimap(cssSize) {
     setRoute(id) { route = map?.routes.find(r => r.id === id) || null; draw(); },
     redraw() { lx = 1e9; },
     /** x, z, heading of the car, speed 0..1 for the zoom, index of the next checkpoint (0 on the last leg of a loop = finish line). */
-    update(x, z, heading, fast, next) {
+    update(x, z, heading, fast, next, dots) {
       if (!sheet) return;
-      const zoom = 0.6 - 0.2 * fast;
-      if (Math.abs(x - lx) + Math.abs(z - lz) < 0.12 && Math.abs(heading - lh) < 0.003 && next === lnext && Math.abs(zoom - lzoom) < 0.002) return;
-      lx = x; lz = z; lh = heading; lnext = next; lzoom = zoom;
+      const zoom = 0.6 - 0.2 * fast, key = dots ? dots.map(d => `${d.x.toFixed(1)},${d.y.toFixed(1)},${d.color}`).join(';') : '';
+      if (Math.abs(x - lx) + Math.abs(z - lz) < 0.12 && Math.abs(heading - lh) < 0.003 && next === lnext && Math.abs(zoom - lzoom) < 0.002 && key === ldots) return;
+      lx = x; lz = z; lh = heading; lnext = next; lzoom = zoom; ldots = key;
       const q = zoom * dpr, cy = C * 1.24;
       g.setTransform(1, 0, 0, 1, 0, 0);
       g.globalCompositeOperation = 'copy';
@@ -161,6 +161,11 @@ export function createMinimap(cssSize) {
       if (!route) for (const n of map.lanterns) {
         if (!n.found) continue;
         g.beginPath(); g.arc(n.x + x, n.y + z, 2.2 * u, 0, 6.2832); g.fill();
+      }
+      if (dots) for (const d of dots) {
+        g.beginPath(); g.arc(d.x + x, d.y + z, 3.4 * u, 0, 6.2832);
+        g.fillStyle = d.color; g.fill();
+        g.strokeStyle = 'rgba(8,11,9,.75)'; g.lineWidth = 1.2 * u; g.stroke();
       }
       g.setTransform(1, 0, 0, 1, 0, 0);
       g.globalCompositeOperation = 'destination-in';
