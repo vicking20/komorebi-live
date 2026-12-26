@@ -42,7 +42,7 @@ export const MEDALS = { gold: 'Gold', silver: 'Silver', bronze: 'Bronze' };
 
 /** Defaults for the settings object. Percent values are 0..100, renderScale 50..100. */
 export const SETTINGS = {
-  version: 2, quality: 'auto', renderScale: 100, frameRate: 'monitor', motionBlur: 70,
+  version: 2, quality: 'auto', renderScale: 100, frameRate: '60', motionBlur: 70,
   cameraDistance: 'mid', cameraShake: 50,
   volumeEngine: 80, volumeForest: 70, volumeMusic: 40,
   steerHelp: 'light', gears: 'auto', units: 'kmh', language: 'en',

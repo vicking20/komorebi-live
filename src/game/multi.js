@@ -77,7 +77,7 @@ export function createMulti({ onPose, onLeave, onInvite, onAnswer, onRace, onFin
     p.on('error', e => {
       if (peer !== p) return;
       if (e.type === 'unavailable-id') { p.destroy(); claim(code, slot + 1); }
-      else status('error', e.message || String(e));
+      else if (e.type !== 'peer-unavailable') status('error', e.message || String(e));
     });
   }
 

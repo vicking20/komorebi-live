@@ -46,7 +46,7 @@ async function boot() {
       const budget = 1 / hz;
       if (acc < budget - 0.001) return;
       step = Math.min(acc, 0.1);
-      acc = acc % budget;
+      acc = Math.max(0, acc - step);
     } else acc = 0;
     quality.tick(step, busy, game.state.mode === 'menu'); game.frame(step); busy = performance.now() - now;
     if (quality.label !== label) ui.setInfo({ autoQuality: label = quality.label });

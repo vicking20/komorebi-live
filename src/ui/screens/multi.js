@@ -38,7 +38,7 @@ export function multi(ctx, data = {}) {
   const render = () => {
     const s = ctx.info().multi || { state: 'idle', room: '', self: null, peers: [], error: '' };
     const active = s.state === 'online' || s.state === 'connecting';
-    line.textContent = s.error || (active ? `Room ${s.room} · ${(s.peers?.length || 0) + (s.self ? 1 : 0)} online` : 'Not connected');
+    line.textContent = s.error || (active ? `Room ${s.room} · ${(s.peers?.length || 0) + (s.self ? 1 : 0)} online` : 'Drop in to join everyone in the shared world.');
     drivers.replaceChildren(...[
       ...(s.self ? [h('span.driver', {}, h('i', { style: `background:${s.self.color}` }), s.self.name + ' (you)')] : []),
       ...(s.peers || []).map(d => h('span.driver', {}, h('i', { style: `background:${d.color}` }), d.name)),
