@@ -242,6 +242,7 @@
 .online { position: absolute; left: var(--m); bottom: calc(var(--m) + 11.75rem); font-size: 1.0625rem; font-weight: 350; color: var(--paper); text-shadow: 0 0 1rem rgba(var(--ink), .8); pointer-events: auto; }
 .online[hidden] { display: none; }
 .invite { position: absolute; right: var(--edge); top: 40%; display: flex; flex-direction: column; gap: .75rem; min-width: 20rem; padding: 1.25rem 1.5rem; border-left: 2px solid var(--shu); background: rgba(var(--ink), .82); font-size: 1.25rem; font-weight: 300; }
+.invite:empty { display: none; }
 .invite .choice { gap: 2rem; }
 .invite .act { color: var(--paper); }
 
