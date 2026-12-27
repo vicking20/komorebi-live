@@ -3,7 +3,6 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { G } from '../../core/globals.js';
 import { applyMaterial } from '../../core/material.js';
-import { simplify } from '../../core/decimate.js';
 import { LAYER } from '../../core/layers.js';
 import { createCarMaterials } from './materials.js';
 import { createDriverRig } from './fittings/rig.js';
@@ -31,7 +30,7 @@ export function createCar(engine, set) {
   const own = new Set(['lightWhite', 'lightRed', 'lightRedOff', 'glass', 'lens']);
   for (const p of [body, driver, steer, ...wheels.flatMap(w => [w.hub, w.spin])]) {
     if (!p) continue; const list = p.children.filter(m => m.isMesh && !m.userData.alone && !own.has(m.name) && m.userData.mats.pre && m.userData.mats.shadow); if (list.length < 2) continue;
-    const m = new THREE.Mesh(simplify(mergeGeometries(list.map(x => x.geometry), false), 0.035)); m.name = 'shell'; m.frustumCulled = false; applyMaterial(m, M.shell, { probe: false }); m.userData.mats = { pre: M.shell.pre, shadow: M.shell.shadow }; m.material = M.shell.pre; m.userData.cascades = [0]; m.userData.only = LAYER.PRE; p.add(m);
+    const m = new THREE.Mesh(mergeGeometries(list.map(x => x.geometry), false)); m.name = 'shell'; m.frustumCulled = false; applyMaterial(m, M.shell, { probe: false }); m.userData.mats = { pre: M.shell.pre, shadow: M.shell.shadow }; m.material = M.shell.pre; m.userData.cascades = [0]; m.userData.only = LAYER.PRE; p.add(m);
     for (const x of list) { x.userData.mats = { main: x.userData.mats.main }; x.userData.castShadow = false; x.userData.only = LAYER.LIT; }
   }
   engine.addMesh(root);
@@ -63,9 +62,8 @@ export function createCar(engine, set) {
         w.angle = a; w.was.copy(w.hub.matrixWorld);
       }
     },
-    setDetail(level) {
-      const light = level === 'minimal' || level === 'low';
-      for (const h of heavy) { if (light) { h.low ||= simplify(h.full, 0.018, 0.93); h.mesh.geometry = h.low; } else h.mesh.geometry = h.full; }
+    setDetail() {
+      for (const h of heavy) h.mesh.geometry = h.full;
     },
     setPaint({ srgb, flake, metal }) { u.uPaint.value.set(srgb).multiplyScalar(0.8); u.uFlake.value.set(flake); u.uPaintMetal.value = metal; },
     setRim(srgb) { u.uRim.value.set(srgb); },
