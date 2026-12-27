@@ -39,8 +39,9 @@ export function multi(ctx, data = {}) {
     const s = ctx.info().multi || { state: 'idle', room: '', self: null, peers: [], error: '' };
     const active = s.state === 'online' || s.state === 'connecting';
     const online = (s.peers?.length || 0) + (s.self ? 1 : 0);
+    const via = s.transport ? ` · ${s.transport}` : '';
     line.textContent = s.error || (active
-      ? online > 1 ? `Room ${s.room} · ${online} online` : `Room ${s.room} · looking for drivers…`
+      ? online > 1 ? `Room ${s.room}${via} · ${online} online` : `Room ${s.room}${via} · ${s.pending > 0 ? 'connecting…' : 'looking for drivers…'}`
       : 'Drop in to join everyone in the shared world.');
     if (active && document.activeElement !== code) code.value = s.room;
     drivers.replaceChildren(...[

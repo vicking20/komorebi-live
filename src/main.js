@@ -24,6 +24,7 @@ async function boot() {
   const world = await createWorld(engine, (p, l) => step(p * 0.86, l));
   step(0.88, 'The car'); await new Promise(r => setTimeout(r, 0));
   const set = await buildCarSet(), car = createCar(engine, set), ghostCar = createGhost(engine, set), audio = createAudio(), fx = createFx(engine, world.layout); fx.setCar(car.root);
+  const onLevel = engine.onLevel; engine.onLevel = q => { onLevel?.(q); car.setDetail(q.name); }; car.setDetail(engine.quality.name);
   const L = world.layout, found = new Set(store.get('lanterns') || []);
   ui.setMap({ size: L.size, roads: L.roads.map(r => ({ id: r.id, width: 6, closed: false, points: Array.from({ length: Math.ceil(r.n / 4) + 1 }, (_, i) => { const k = Math.min(r.n - 1, i * 4); return [r.x[k], r.z[k]]; }) })),
     routes: L.routes.map(r => ({ id: r.id, name: r.name, text: ROUTE_TEXT[r.id], length: r.lengthM, closed: true, climb: r.climb, points: Array.from({ length: Math.floor(r.line.x.length / 4) }, (_, i) => [r.line.x[i * 4], r.line.y ? r.line.y[i * 4] : 0, r.line.z[i * 4]]), checkpoints: r.checkpoints, medals: world.medals[r.id].time, driftMedals: world.medals[r.id].drift })),

@@ -10,7 +10,7 @@ export function createQuality(engine, canvas) {
   q.resize = () => { const [W, H] = size(); engine.resize(W, H, Math.min(1, engine.quality.scale * q.scale * q.user)); };
   q.set = level => { if (q.level === level) return; q.level = level; engine.setLevel(level); q.resize(); };
   q.apply = s => { const user = s.renderScale / 100, mode = s.quality; if (user !== q.user || mode !== q.mode) { const back = mode === 'auto' && q.mode !== 'auto'; q.user = user; q.mode = mode; if (mode !== 'auto') { q.scale = 1; q.level = ''; q.set(mode); } else { if (back) { q.scale = 1; q.ema = 1 / 60; q.cool = 4; q.set(ORDER[Math.min(q.top, ORDER.indexOf(guessLevel(engine.gl)))]); } q.resize(); } } };
-  const floor = () => { const [W, H] = size(); return Math.min(1, Math.sqrt((q.level === 'minimal' ? 1.5e5 : 3.6e5) / (W * H)) / (engine.quality.scale * q.user)); };
+  const floor = () => { const [W, H] = size(); return Math.min(1, Math.sqrt((q.level === 'minimal' ? 2.0e5 : 4.0e5) / (W * H)) / (engine.quality.scale * q.user)); };
   // Slow control loop: first the resolution, then the level itself. Every change of level is judged by the frame rate it brings, because no timer sees the work of the browser and the driver.
   const fails = {}, move = (i, kind, cool) => { q.test = { kind, level: q.level, scale: q.scale, ema: q.ema, top: q.top }; q.scale = 1; q.up = 0; q.set(ORDER[i]); q.cool = cool; };
   const undo = (t, cool) => { q.scale = t.scale; q.set(t.level); q.resize(); q.cool = cool; };

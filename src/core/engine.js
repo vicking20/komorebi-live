@@ -15,9 +15,9 @@ import { createLight, createUnpack } from './light.js';
 // scale: drawn pixels per side, the rest comes from earlier frames. pixels: most pixels of the finished picture. lod: how far every level of detail reaches.
 // grove: share of the extra undergrowth between the plants of the layout. litter: reach of the loose leaves. shadow: texels of the shadow maps per side.
 export const QUALITY = {
-  minimal:{ scale: 0.34, pixels: 5.0e5, shadowTaps: 1, probeFaces: 1, probeRest: 6, probeSize: 48, lod: 0.28, litter: 0.25, shadow: 0.25, fine: 512, cascades: 1, grove: 0, relief: 0, volumetric: false, mb: false, ao: false, bloom: 0 },
-  low:    { scale: 0.42, pixels: 1.0e6, shadowTaps: 2, probeFaces: 1, probeRest: 4, probeSize: 64, lod: 0.45, litter: 0.45, shadow: 0.5, fine: 1024, cascades: 1, grove: 0, relief: 0, volumetric: false, mb: false, ao: false, bloom: 0 },
-  medium: { scale: 0.62, pixels: 1.8e6, shadowTaps: 4, probeFaces: 1, probeRest: 2, probeSize: 128, lod: 0.9, litter: 1.0, shadow: 1, fine: 2048, cascades: 3, grove: 0, relief: 10, volumetric: true, mb: true, ao: true, bloom: 0.045 },
+  minimal:{ scale: 0.45, pixels: 8.0e5, shadowTaps: 1, probeFaces: 1, probeRest: 6, probeSize: 48, lod: 0.8, detail: 0.45, litter: 0.7, shadow: 0.25, fine: 512, cascades: 1, grove: 0, relief: 0, volumetric: false, mb: false, ao: false, bloom: 0 },
+  low:    { scale: 0.58, pixels: 1.6e6, shadowTaps: 2, probeFaces: 1, probeRest: 4, probeSize: 64, lod: 1.0, detail: 0.7, litter: 0.9, shadow: 0.5, fine: 1024, cascades: 1, grove: 0, relief: 0, volumetric: false, mb: false, ao: false, bloom: 0 },
+  medium: { scale: 0.62, pixels: 1.8e6, shadowTaps: 4, probeFaces: 1, probeRest: 2, probeSize: 128, lod: 1.1, detail: 1.0, litter: 1.0, shadow: 1, fine: 2048, cascades: 3, grove: 0, relief: 10, volumetric: true, mb: true, ao: true, bloom: 0.045 },
   high:   { scale: 0.80, pixels: 8.3e6, shadowTaps: 10, probeFaces: 1, probeRest: 1, probeSize: 256, lod: 1.5, litter: 1.25, shadow: 1, fine: 2048, cascades: 3, grove: 0, relief: 18, volumetric: true, mb: true, ao: true, bloom: 0.045 },
   ultra:  { scale: 0.72, pixels: 8.3e6, shadowTaps: 10, probeFaces: 1, probeRest: 1, probeSize: 256, lod: 2.4, litter: 1.4, shadow: 1.5, fine: 2048, cascades: 3, grove: 0.5, relief: 18, volumetric: true, mb: true, ao: true, bloom: 0.045 },
   max:    { scale: 0.70, pixels: 8.3e6, shadowTaps: 12, probeFaces: 1, probeRest: 1, probeSize: 256, lod: 3.6, litter: 1.6, shadow: 2, fine: 2048, cascades: 3, grove: 1, relief: 22, volumetric: true, mb: true, ao: true, bloom: 0.045 },
@@ -52,7 +52,7 @@ export class Engine {
   addTransparent(obj) { obj.traverse(o => o.layers.set(LAYER.TRANSPARENT)); this.scene.add(obj); obj.updateMatrixWorld(true); return obj; }
   /** Everything of a quality level that can change while the game runs. */
   setLevel(name) {
-    const q = Object.assign(this.quality, QUALITY[name], { name });
+    const q = this.quality = { ...QUALITY[name], name };
     G.uTaps.value = q.shadowTaps;
     this.shadows.setScale(q.shadow, q.fine); this.shadows.setCascades(q.cascades); this.shadows.force = true;
     this.probe.setSize(q.probeSize);

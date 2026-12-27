@@ -1,0 +1,1 @@
+# Deploy relay/ to Cloudflare Workers (free), then put its wss:// URL here, e.g. wss://komorebi-relay.YOURNAME.workers.dev

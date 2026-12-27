@@ -270,7 +270,7 @@ export function createGame({ engine, world, car, ghostCar, audio, ui, fx, canvas
     } else if (g.mode === 'menu') { vehicle.step(dt, { throttle: 0, brake: 1, steer: 0, handbrake: 1, gearUp: false, gearDown: false, autoGears: true }); }
     const target = inp.brake > 0.05 && driving ? 1 : 0; car.uniforms.uBrake.value += (target - car.uniforms.uBrake.value) * Math.min(1, dt * 18); if (driving) car.uniforms.uDirt.value = Math.max(0.12, Math.min(1, car.uniforms.uDirt.value + dt * (g.cond === 'rain' ? -0.012 : 0.0016) * Math.min(1, Math.abs(st.speed) / 12)));
     car.update(st);
-    if ((sendT -= dt) <= 0 && multi.active) { sendT = 0.05; multi.pose([st.pos[0], st.pos[2], heading(), st.speed]); }
+    if ((sendT -= dt) <= 0 && multi.active) { sendT = 0.08; multi.pose([st.pos[0], st.pos[2], heading(), st.speed]); }
     for (const r of remotes.values()) { const seen = g.mode === 'drive' && g.time - r.at < 4; r.car.root.visible = seen; if (seen) r.car.move(r.target, layout, dt); }
     if (ghostCar) { const gh = g.race?.best?.ghost, on = driving && g.kind === 'time' && gh && g.countdown === null && ghostPose(gh, g.race.time, gp); ghostCar.root.visible = !!on; if (on) ghostCar.pose(gp, layout, dt); }
 

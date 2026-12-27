@@ -25,7 +25,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
-      - run: mkdir -p site && cp KOMOREBI.html site/index.html && cp KOMOREBI.html site/KOMOREBI.html
+      - run: mkdir -p site && cp KOMOREBI.html site/index.html && cp KOMOREBI.html site/KOMOREBI.html && cp relay.txt site/relay.txt
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
