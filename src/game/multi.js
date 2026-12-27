@@ -5,15 +5,24 @@ const slotId = (room, slot) => `komorebi-${room}-${slot}`;
 const MAX = 12;
 const NAMES = ['Maple', 'Cedar', 'Heron', 'Kite', 'Mist', 'Stone', 'Fern', 'Moss', 'Pine', 'Deer', 'Owl', 'Leaf'];
 const COLORS = ['#b32c17', '#1d3a2c', '#c4942a', '#1b2d4c', '#8d9595', '#472519', '#2d6a66', '#7a3b6e', '#9a6b2f', '#3f5a82', '#6d7a35', '#a34a4a'];
+const ICE = {
+  iceServers: [
+    { urls: 'stun:stun.l.google.com:19302' },
+    { urls: ['turn:eu-0.turn.peerjs.com:3478', 'turn:us-0.turn.peerjs.com:3478'], username: 'peerjs', credential: 'peerjsp' },
+    { urls: ['turn:staticauth.openrelay.metered.ca:80', 'turn:staticauth.openrelay.metered.ca:443'], username: 'openrelayproject', credential: 'openrelayprojectsecret' },
+    { urls: 'turns:staticauth.openrelay.metered.ca:443?transport=tcp', username: 'openrelayproject', credential: 'openrelayprojectsecret' },
+  ],
+};
 
 export function createMulti({ onPose, onLeave, onInvite, onAnswer, onRace, onFinish, onStatus }) {
-  let peer = null, room = '', self = null, active = false;
+  let peer = null, room = '', self = null, active = false, retry = null, warned = 0;
   const conns = new Map(), peers = new Map();
-  const status = (state, error = '') => onStatus?.({ state, room, self, peers: [...peers.values()].map(({ id, name, color, slot, pose }) => ({ id, name, color, slot, pose })), error });
+  const status = (state, error = '') => onStatus?.({ state, room, self, peers: [...peers.values()].map(({ id, name, color, slot, pose }) => ({ id, name, color, slot, pose })), error, pending: conns.size - peers.size });
   const send = (m, only = null) => { for (const [id, c] of conns) if (c.open && (!only || only.includes(id))) c.send(m); };
 
   function close() {
     active = false; room = ''; self = null;
+    clearInterval(retry); retry = null;
     for (const c of conns.values()) c.close();
     conns.clear(); peers.clear();
     peer?.destroy(); peer = null;
@@ -37,7 +46,13 @@ export function createMulti({ onPose, onLeave, onInvite, onAnswer, onRace, onFin
       else if (m.t === 'fin') onFinish?.(m);
     });
     conn.on('close', () => drop(id, conn));
-    conn.on('error', () => drop(id, conn));
+    conn.on('error', e => {
+      if (e?.type !== 'peer-unavailable' && performance.now() - warned > 20000) {
+        warned = performance.now();
+        status('online', 'Connection failed — retrying, check your network');
+      }
+      drop(id, conn);
+    });
   }
 
   function drop(id, conn) {
@@ -59,20 +74,26 @@ export function createMulti({ onPose, onLeave, onInvite, onAnswer, onRace, onFin
     if (!keep._wired) { keep._wired = true; wire(keep); }
   }
 
+  function probe(p, code, slot) {
+    for (let s = 1; s <= MAX; s++) if (s !== slot && !conns.has(slotId(code, s))) {
+      const c = p.connect(slotId(code, s));
+      c._out = true;
+      track(c);
+    }
+  }
+
   function claim(code, slot) {
     if (!active || slot > MAX) { if (active) status('error', 'Room is full'); return; }
-    const p = new Peer(slotId(code, slot), { debug: 0 });
+    clearInterval(retry); retry = null;
+    const p = new Peer(slotId(code, slot), { debug: 0, config: ICE });
     peer = p;
     p.on('connection', c => track(c));
     p.on('open', () => {
       if (!active || peer !== p) { p.destroy(); return; }
       self = { id: p.id, slot, name: NAMES[slot - 1], color: COLORS[slot - 1] };
       status('online');
-      for (let s = 1; s <= MAX; s++) if (s !== slot) {
-        const c = p.connect(slotId(code, s));
-        c._out = true;
-        track(c);
-      }
+      probe(p, code, slot);
+      retry = setInterval(() => { if (active && peer === p && !peers.size) probe(p, code, slot); }, 6000);
     });
     p.on('error', e => {
       if (peer !== p) return;
