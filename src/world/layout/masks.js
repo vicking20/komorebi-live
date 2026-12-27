@@ -11,7 +11,7 @@ export const encodeEdge = e => clamp((e + 8) / 32) * 255 + 0.5;
 export const decodeEdge = a => a / 255 * 32 - 8;
 
 //                 litter moss  rock  wet     per zone
-const GROUND = [[0.80, 0.34, 0.08, 0.26], [0.95, 0.20, 0.07, 0.18], [0.90, 0.16, 0.05, 0.22], [0.16, 0.95, 0.03, 0.12], [0.45, 0.62, 0.42, 0.62], [0.55, 0.74, 0.14, 0.30], [0.30, 0.72, 0.36, 0.05]];
+const GROUND = [[0.80, 0.34, 0.08, 0.26], [0.95, 0.20, 0.07, 0.18], [0.90, 0.16, 0.05, 0.22], [0.16, 0.95, 0.03, 0.12], [0.45, 0.62, 0.42, 0.62], [0.55, 0.74, 0.14, 0.30], [0.30, 0.72, 0.36, 0.05], [0.08, 0.96, 0.02, 0.10], [0.34, 0.14, 0.50, 0.08]];
 
 export function buildMasks(roads, creek, terrain, zones, island, seed) {
   const N = MASK * MASK, roadmap = new Uint8Array(N * 4), groundmap = new Uint8Array(N * 4), extra = new Uint8Array(EXTRA * EXTRA * 4);

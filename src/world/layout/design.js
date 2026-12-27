@@ -17,6 +17,8 @@ export const NODES = {
   south: { x: 4, z: 306, dx: 0, dz: 1, y: 9.6, grade: -0.02, width: 6.2, shared: 30 },
   west: { x: -262, z: -44, dx: -1, dz: 0, y: 11, grade: -0.012, width: 6.2, shared: 36 },
   east: { x: 262, z: -82, dx: 1, dz: 0, y: 29, grade: 0.04, width: 6.2, shared: 42 },
+  hamlet: { x: 108, z: 408, dx: 1, dz: 0, y: 12.4, grade: -0.01, width: 6.4, shared: 30 },
+  quarry: { x: -140, z: -168, dx: -1, dz: 0, y: 18.2, grade: -0.01, width: 6.4, shared: 28 },
 };
 
 // Way points: [x, z, corner radius, height or null, lane width or null]. The corners become arcs with eased entries.
@@ -57,6 +59,14 @@ export const ROADS = [
       [-312, -250, 34, 43, 6.0], [-222, -264, 22, 36.6, 7.0], [-222, -224, 22, 34, 7.0], [-284, -208, 60, 28.6, 5.8],
       [-342, -164, 34, 21.6, 6.0], [-312, -44, 44, 11.4, 5.8],
     ] },
+  { id: 'wiesenweg', name: 'Meadow Lane', from: ['south', 1], to: ['hamlet', 1], width: 6.4,
+    points: [[4, 362, 45, 8.7], [32, 400, 45, 10.2], [78, 420, 42, 12.6]] },
+  { id: 'feldweg', name: 'Field Lane', from: ['hamlet', 1], to: ['south', 1], width: 6.2,
+    points: [[160, 410, 42, 12.5], [175, 370, 42, 14.4], [170, 336, 40, 15.3], [140, 296, 45, 15.2], [90, 266, 45, 13.0], [16, 230, 42, 10.2]] },
+  { id: 'steinweg', name: 'Stone Lane', from: ['forkWest', 1], to: ['quarry', 1], width: 6.2,
+    points: [[-104, -36, 55, 13.2], [-108, -132, 50, 16.4]] },
+  { id: 'kiesweg', name: 'Gravel Lane', from: ['quarry', 1], to: ['west', 1], width: 6.0,
+    points: [[-196, -162, 45, 17.3], [-228, -110, 45, 14.2], [-228, -60, 45, 12.0]] },
 ];
 
 // Short vertical features on top of the smooth profile: gaussian humps, height in m, sigma in m. `fall` is a longer sigma for the far side,
@@ -75,6 +85,10 @@ export const ROUTES = [
   { id: 'waldrunde', name: 'Forest Loop', legs: ['-zedernlane', 'gabelwest', 'ahornweg', 'bachweg'], startAt: [6, 86] },
   { id: 'schreinpfad', name: 'Shrine Trail', legs: ['-zedernlane', 'gabelost', 'hangweg', 'schreinweg'], startAt: [6, 86] },
   { id: 'bergkamm', name: 'High Ridge', legs: ['gabelnord', 'hangweg', 'kammweg', '-ahornweg'], startAt: [-92, 3] },
+  { id: 'dorfschleife', name: 'Village Loop', legs: ['wiesenweg', 'feldweg'], startAt: [18, 372] },
+  { id: 'steinbach', name: 'Quarry & Creek', legs: ['-zedernlane', 'gabelwest', 'steinweg', 'kiesweg', 'bachweg'], startAt: [6, 86] },
+  { id: 'wiesenwald', name: 'Meadow Forest', legs: ['-zedernlane', 'gabelwest', 'ahornweg', 'bachweg', 'wiesenweg', 'feldweg'], startAt: [6, 86] },
+  { id: 'steinrunde', name: 'Quarry Run', legs: ['gabelwest', 'steinweg', 'kiesweg', '-ahornweg', '-gabelwest'], startAt: [-70, -20] },
 ];
 
 // Creek centreline: [x, z, water level, water width, fall]. It enters in the west, passes below the bridge and over the ford.
@@ -115,7 +129,7 @@ export const HILLS = [
 ];
 
 // Zones: soft ellipses [x, z, rx, rz, angle, strength]. Cedar and mixed forest fill everything else.
-export const ZONES = ['cedar', 'mixed', 'bamboo', 'clearing', 'creek', 'shrine', 'ridge'];
+export const ZONES = ['cedar', 'mixed', 'bamboo', 'clearing', 'creek', 'shrine', 'ridge', 'meadow', 'gravel'];
 export const ZONE_SHAPES = {
   cedar: [[40, 58, 34, 74, 0, 3.2], [64, 130, 58, 170, 0, 1.6], [118, -8, 100, 44, -0.35, 1.3], [330, -170, 110, 90, 0, 1.4], [-300, -250, 120, 70, 0, 1.4], [-30, 420, 170, 60, 0, 1.2], [60, 22, 34, 34, 0, 1.6]],
   mixed: [[-70, 40, 66, 130, 0, 1.7], [-140, -60, 130, 70, 0, 1.7], [0, -66, 90, 46, 0, 2], [-230, 270, 80, 90, 0, 1.4], [150, 120, 60, 80, 0, 0.9], [110, 350, 60, 44, 0, 1.2]],
@@ -123,6 +137,8 @@ export const ZONE_SHAPES = {
   clearing: [[-352, 166, 62, 74, 0.25, 6], [-318, 196, 40, 34, 0, 3]],
   shrine: [[296, 84, 74, 62, 0.35, 3.6]],
   ridge: [[40, -384, 330, 44, 0, 4], [330, -352, 100, 44, 0.2, 3.4], [30, -330, 80, 48, 0, 3.2]],
+  meadow: [[106, 380, 92, 62, 0.15, 8], [58, 338, 46, 40, 0, 5], [-236, 292, 60, 44, -0.2, 4]],
+  gravel: [[-132, -164, 68, 56, 0.2, 8], [-196, -110, 44, 38, 0, 4], [-220, -100, 54, 60, 0.2, 5], [270, -338, 58, 38, 0.1, 4]],
 };
 
 // Walls of tall broadleaf bushes: [road, x, z on the wanted side at the start, x, z at the end, depth in m].
@@ -150,6 +166,12 @@ export const OLD_MAPLE = { scale: 1.36, seed: 40971 };
 export const TORII = { road: 'schreinweg', from: [341, 99], to: [270, 126], spacing: 6.2 };
 export const SHRINE = { x: 291, z: 79, r: 8.5, soft: 13, rise: 6.4 };
 export const TEAHOUSE = { x: -354, z: 214, r: 7.5 };
+// Cottages in the open meadow and a stone shed above the quarry: [x, z, w, d, h, rotation].
+export const BUILDINGS = [
+  [90, 355, 7.2, 5.4, 4.1, -0.5],
+  [130, 375, 6.4, 4.8, 3.8, 0.9],
+  [-170, -195, 6.8, 5.0, 3.9, 2.3],
+];
 export const FENCES = [
   // [road, x, z on the wanted side at the start, x, z at the end, offset from the lane edge, type]
   ['bachweg', -222, 196, -174, 252, 1.0, 'fence'], ['bachweg', -336, -20, -331, -8.5, 0.5, 'fence'], ['bachweg', -318, -17, -322, -6, 0.5, 'fence'], ['bachweg', -341, 13, -345, 24, 0.5, 'fence'], ['bachweg', -330, 16, -335, 28, 0.5, 'fence'],
@@ -163,6 +185,7 @@ export const SCENES = [
   ['start', 'waldrunde', 6, 86], ['fernslope', 'waldrunde', 4, 56], ['junction', 'waldrunde', 0, 27], ['sign', 'waldrunde', -9, 6], ['laubwand', 'bergkamm', -30, -8], ['ahorn', 'waldrunde', -130, -12],
   ['bruecke', 'waldrunde', -325, -12], ['lichtung', 'waldrunde', -393, 124], ['furt', 'waldrunde', -140, 368], ['zedern', 'waldrunde', -9, 186], ['tore', 'schreinpfad', 334, 100], ['bambus', 'schreinpfad', 300, 303],
   ['kehre', 'bergkamm', 262, -223], ['asphalt', 'bergkamm', 230, -388], ['aussicht', 'bergkamm', 104, -374], ['kuppe', 'bergkamm', -148, -382],
+  ['wiese', 'dorfschleife', 78, 416], ['steinbruch', 'steinrunde', -140, -168],
 ];
 
 // The twelve lanterns to find: [x, z, name, hint]. Each one can be reached by car.

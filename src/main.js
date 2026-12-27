@@ -58,7 +58,15 @@ async function boot() {
   if (params.has('room')) game.onAction('multiJoin', { code: params.get('room') });
   window.__ready = true; setTimeout(() => losses(0), 600000); // ten good minutes forgive old losses
 }
-const ROUTE_TEXT = { waldrunde: 'Fast bends through maples and cedars, then down to the creek and through the ford.', schreinpfad: 'Up to the shrine, through the red gates and back into the valley in tight hairpins.', bergkamm: 'A long climb, an old road on the ridge and a crest that lifts all four wheels.' };
+const ROUTE_TEXT = {
+  waldrunde: 'Fast bends through maples and cedars, then down to the creek and through the ford.',
+  schreinpfad: 'Up to the shrine, through the red gates and back into the valley in tight hairpins.',
+  bergkamm: 'A long climb, an old road on the ridge and a crest that lifts all four wheels.',
+  dorfschleife: 'A short loop through open meadows and the little hamlet.',
+  steinbach: 'From the fork up to the bare quarry, then down along the creek and through the ford.',
+  wiesenwald: 'Cedar woods, the creek and the ford, then out into the sunlit meadows.',
+  steinrunde: 'A quick run through the stony quarry and back along the maple lane.',
+};
 // The graphics card can drop a page when it is overloaded. Then the game starts again by itself, one quality level lower after the second time.
 canvas.addEventListener('webglcontextlost', e => {
   e.preventDefault(); if (window.__lost) return; window.__lost = true; const n = losses() + 1; losses(n);

@@ -1,6 +1,6 @@
 // Everything built by hand of man: signs, gates, shrine, bridge, fences. Positions follow the lanes, facing is local +z.
 import { clamp, rng } from '../../core/rng.js';
-import { BRIDGE, FENCES, FORD, LANTERNS, OLD_MAPLE, SHRINE, TEAHOUSE, TORII } from './design.js';
+import { BRIDGE, BUILDINGS, FENCES, FORD, LANTERNS, OLD_MAPLE, SHRINE, TEAHOUSE, TORII } from './design.js';
 
 const near = (road, x, z) => {
   let best = 0, bd = Infinity;
@@ -49,6 +49,7 @@ export function buildPads(roads) {
       { id: 'island', x: island.x, z: island.z, r: 0.5, soft: island.r + 0.3, lift: 0.2 },
       { id: 'shrine', x: SHRINE.x, z: SHRINE.z, r: SHRINE.r, soft: SHRINE.soft, y: r.y[i] + SHRINE.rise },
       { id: 'teahouse', x: TEAHOUSE.x, z: TEAHOUSE.z, r: TEAHOUSE.r, soft: 5 },
+      ...BUILDINGS.map(([x, z, w, d], i) => ({ id: 'building' + i, x, z, r: Math.max(w, d) * 0.55 + 1.5, soft: 5 })),
     ],
   };
 }
@@ -111,6 +112,18 @@ export function buildProps(roads, routes, creek, pads, ground, seed) {
   { const p = by('bachweg', -368, 236, 1.2); add('mailbox', p.x, p.z, p.rot); const c = by('bachweg', -362, 240, 1.4); add('lantern', c.x, c.z, c.rot, { lit: true }); }
   add('bench', -346.5, 204, look); add('bench', -372, 176, 1.75);
   { const p = by('bachweg', -372, 231, 1.5); add('signShelter', p.x, p.z, p.rot, { h: 2.15 }); } // roofed map of the forest
+
+  // Hamlet in the meadow and the stone shed above the quarry.
+  for (let i = 0; i < BUILDINGS.length; i++) {
+    const [x, z, w, d, h, rot] = BUILDINGS[i], y = ground(x, z);
+    add('teahouse', x, z, rot, { w, d, h, y });
+    clear(x, z, Math.max(w, d) * 0.55 + 2.5);
+    const lx = x + Math.sin(rot) * (d / 2 + 1.4), lz = z + Math.cos(rot) * (d / 2 + 1.4);
+    add('lantern', lx, lz, rot, { scale: 0.9, lit: true });
+    add('bench', x - Math.cos(rot) * (w / 2 + 1.6), z + Math.sin(rot) * (w / 2 + 1.6), rot + Math.PI / 2);
+  }
+  { const p = by('wiesenweg', 78, 416, 1.3); add('signpost', p.x, p.z, p.h, { text: ['Village', 'Meadow'] }); }
+  { const p = by('kiesweg', -180, -160, 1.3); add('signpost', p.x, p.z, p.h, { text: ['Quarry', 'Creek'] }); }
 
   // Viewpoint on the ridge.
   for (const [x, z] of [[92, -352], [80, -353]]) { const p = by('kammweg', x, z, 4.2); add('bench', p.x, p.z, p.rot + Math.PI); clear(p.x, p.z, 4); }

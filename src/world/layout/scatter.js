@@ -139,7 +139,7 @@ export function scatterAll({ roads, creek, terrain, zones, props, ground, seed }
       const p = beside(r, i, side, off);
       readZones(p.x, p.z);
       const v = viewAt(p.x, p.z);
-      if (w[Z.clearing] > 0.4 || w[Z.bamboo] > 0.35 || (w[Z.ridge] > 0.4 && R() < 0.72) || R() < v * 0.97) continue;
+      if (w[Z.clearing] > 0.4 || w[Z.meadow] > 0.32 || w[Z.gravel] > 0.32 || w[Z.bamboo] > 0.35 || (w[Z.ridge] > 0.4 && R() < 0.72) || R() < v * 0.97) continue;
       const old = roof && w[Z.shrine] < 0.4 && w[Z.cedar] < 0.62 && R() < 0.88, sp = old ? (R() < 0.5 ? BEECH : R() < 0.75 ? BROAD : MAPLE) : pick(p.x, p.z);
       const scale = sized(sp, p.x, p.z) * (old ? 1.24 : 1), e = trueEdge(p.x, p.z);
       if (e < 1.05 + TRUNK[sp] * scale || !open(p.x, p.z, 0.6) || creekEdge(p.x, p.z) < 0.8 || !discs.free(p.x, p.z, 2.5) || !safe(p.x, p.z)) continue;
@@ -149,7 +149,7 @@ export function scatterAll({ roads, creek, terrain, zones, props, ground, seed }
   const lanesideTrees = trees.count;
 
   // Pass 2: everything else.
-  const SPACING = [4.7, 5.1, 2.3, 17, 6.3, 6.4, 10.5];
+  const SPACING = [4.7, 5.1, 2.3, 17, 6.3, 6.4, 10.5, 62, 78];
   const lookout = softEllipse(LOOKOUT);
   const spacing = (x, z, e) => {
     readZones(x, z);
@@ -168,6 +168,7 @@ export function scatterAll({ roads, creek, terrain, zones, props, ground, seed }
     for (let q = 0; q < tries; q++) {
       const x = tx + R() * 8, z = tz + R() * 8, e = edgeAt(x, z);
       if (e < 0.6 || !discs.free(x, z, 1.85)) continue; // most darts end here, before the expensive questions
+      if (zones.weight(Z.meadow, x, z) + zones.weight(Z.gravel, x, z) > 0.55) continue;
       const bamboo = grove && zones.weight(Z.bamboo, x, z) > 0.42 + clump(clumpB, x, z) * 0.3;
       if (bamboo) {
         if (e < 1.4 || (e < 9 && trueEdge(x, z) < 1.5 + R() * 0.8) || !open(x, z, 0.8)) continue;
@@ -200,7 +201,7 @@ export function scatterAll({ roads, creek, terrain, zones, props, ground, seed }
     const x = R.range(-470, 470), z = R.range(-470, 470), e = edgeAt(x, z);
     if (e > 42 || e < 1.2) continue;
     readZones(x, z);
-    const p = (w[Z.mixed] * 0.9 + w[Z.creek] * 0.8 + w[Z.cedar] * 0.07 + w[Z.ridge] * 0.45 + w[Z.shrine] * 0.25 + w[Z.clearing] * 0.12) * (1 - smoothstep(10, 42, e) * 0.8) * (0.7 + clump(clumpB, x, z) * 2);
+    const p = (w[Z.mixed] * 0.9 + w[Z.creek] * 0.8 + w[Z.cedar] * 0.07 + w[Z.ridge] * 0.45 + w[Z.shrine] * 0.25 + w[Z.clearing] * 0.12 + w[Z.meadow] * 0.04 + w[Z.gravel] * 0.03) * (1 - smoothstep(10, 42, e) * 0.8) * (0.7 + clump(clumpB, x, z) * 2);
     if (R() > p * (1 - viewAt(x, z)) || !young.free(x, z, 3.1) || !clear(x, z, 0.35) || !open(x, z, 0.4) || creekEdge(x, z) < 0.6) continue;
     if (e < 9 && (trueEdge(x, z) < 1.3 || blind(x, z))) continue;
     young.add(x, z, 3.1);
@@ -246,7 +247,7 @@ export function scatterAll({ roads, creek, terrain, zones, props, ground, seed }
     const each = (count, fn) => { const c = Math.floor(count + R()); for (let q = 0; q < c; q++) { const x = tx + R() * 8, z = tz + R() * 8; fn(x, z, edgeAt(x, z)); } };
 
     // Shrubs: low undergrowth in the shade, round azaleas in the light, dwarf bamboo on the slopes.
-    each((zw[Z.mixed] * 6 + zw[Z.creek] * 5 + zw[Z.cedar] * 2.4 + zw[Z.shrine] * 3.6 + zw[Z.ridge] * 3.6 + zw[Z.clearing] * 1 + zw[Z.bamboo] * 0.8) * (0.1 + 0.9 * close), (x, z, e) => {
+    each((zw[Z.mixed] * 6 + zw[Z.creek] * 5 + zw[Z.cedar] * 2.4 + zw[Z.shrine] * 3.6 + zw[Z.ridge] * 3.6 + zw[Z.clearing] * 1 + zw[Z.bamboo] * 0.8 + zw[Z.meadow] * 0.3 + zw[Z.gravel] * 0.2) * (0.1 + 0.9 * close), (x, z, e) => {
       const c = clump(clumpB, x, z);
       if (e < 1 || R() > 0.55 + c * 1.6) return;
       const t = R(), kind = zw[Z.ridge] + zw[Z.clearing] > 0.5 ? (t < 0.55 ? 2 : 3) : t < 0.6 ? 0 : t < 0.74 ? 2 : t < 0.92 || zw[Z.cedar] > 0.5 ? 3 : 1, scale = kind === 1 ? 0.65 + R() * 0.45 : 0.7 + R() * 0.7;
@@ -255,7 +256,7 @@ export function scatterAll({ roads, creek, terrain, zones, props, ground, seed }
       bush.add(x, z, size * 1.7); put(shrubs, kind, x, z, scale);
     });
     // Ferns grow in colonies, thickest below conifers and along the water.
-    each((zw[Z.cedar] * 13 + zw[Z.creek] * 10 + zw[Z.shrine] * 8 + zw[Z.mixed] * 3.6 + zw[Z.bamboo] * 1.4 + zw[Z.ridge] * 0.8) * (0.06 + 0.94 * close) * lushFern, (x, z, e) => {
+    each((zw[Z.cedar] * 13 + zw[Z.creek] * 10 + zw[Z.shrine] * 8 + zw[Z.mixed] * 3.6 + zw[Z.bamboo] * 1.4 + zw[Z.ridge] * 0.8 + zw[Z.meadow] * 0.2) * (0.06 + 0.94 * close) * lushFern, (x, z, e) => {
       const c = clump(clumpC, x * 1.7, z * 1.7);
       if (e < 0.6 || R() > 0.42 + c * 2.1 + (lushFern - 1) * 0.12) return;
       const scale = 0.65 + R() * 0.75;
@@ -263,15 +264,15 @@ export function scatterAll({ roads, creek, terrain, zones, props, ground, seed }
       fernDiscs.add(x, z, 0.72 * scale); put(ferns, R() < 0.7 ? 0 : 1, x, z, scale);
     });
     // Grass: meadow, ridge, creek banks and the light strip beside every lane.
-    each(((zw[Z.clearing] * 58 + zw[Z.ridge] * 34) * (0.22 + 0.78 * close) + zw[Z.creek] * 8 * close + (zw[Z.mixed] * 6 + zw[Z.cedar] * 4 + zw[Z.shrine] * 8 + zw[Z.bamboo] * 2) * rim), (x, z, e) => {
+    each(((zw[Z.clearing] * 58 + zw[Z.meadow] * 62 + zw[Z.ridge] * 34) * (0.22 + 0.78 * close) + zw[Z.creek] * 8 * close + zw[Z.gravel] * 8 * close + (zw[Z.mixed] * 6 + zw[Z.cedar] * 4 + zw[Z.shrine] * 8 + zw[Z.bamboo] * 2) * rim), (x, z, e) => {
       const c = clump(clumpA, x * 3, z * 3);
       if (e < -0.1 || R() > 0.62 + c * 1.5 || trueEdge(x, z) < 0.12 || creekEdge(x, z) < 0.1 || !open(x, z, -1.4)) return;
-      const lush = zw[Z.clearing] + zw[Z.ridge] * 0.5;
+      const lush = zw[Z.clearing] + zw[Z.meadow] + zw[Z.ridge] * 0.5;
       put(grass, creekEdge(x, z) < 5 ? 2 : R() < lush * 0.45 && e > 3 ? 1 : 0, x, z, 0.6 + R() * 0.8);
     });
     // Stones: gravel edges, creek bed, steep ground.
     const steep = smoothstep(0.35, 0.9, slopeAt(tx + 4, tz + 4)), wetBand = wetTile < 12 ? 1 : 0;
-    each((0.7 + zw[Z.ridge] * 3 + steep * 3 + zw[Z.shrine]) * (0.12 + 0.88 * close) + wetBand * 16, (x, z, e) => {
+    each((0.7 + zw[Z.ridge] * 3 + zw[Z.gravel] * 7 + steep * 3 + zw[Z.shrine]) * (0.12 + 0.88 * close) + wetBand * 16, (x, z, e) => {
       const ce = creekEdge(x, z), t = R() ** (ce < 2 ? 1.6 : 3), scale = 0.12 + t * (ce < 2.5 ? 1.15 : 0.95 + zw[Z.ridge] * 0.9);
       if (ce > 4 && wetBand && R() < 0.85) return;
       if (trueEdge(x, z) < scale * 0.8 + 0.25 || !open(x, z, scale) || !clear(x, z, scale * 0.6) || !stone.free(x, z, scale * 1.5) || (scale > 0.5 && !safe(x, z))) return;
@@ -298,7 +299,7 @@ export function scatterAll({ roads, creek, terrain, zones, props, ground, seed }
       for (let q = 0; q < c; q++) {
         const off = 0.55 + R() ** 1.25 * depth, p = beside(r, i, side, off), x = p.x + (R() - 0.5) * 0.8, z = p.z + (R() - 0.5) * 0.8, e = trueEdge(x, z);
         readZones(x, z);
-        if (e < 0.55 || w[Z.clearing] > 0.45 || w[Z.bamboo] > 0.5 || (w[Z.ridge] > 0.55 && R() < 0.6) || creekEdge(x, z) < 0.4 || !open(x, z, 0.15) || !clear(x, z, 0.15)) continue;
+        if (e < 0.55 || w[Z.clearing] > 0.45 || w[Z.meadow] > 0.4 || w[Z.gravel] > 0.4 || w[Z.bamboo] > 0.5 || (w[Z.ridge] > 0.55 && R() < 0.6) || creekEdge(x, z) < 0.4 || !open(x, z, 0.15) || !clear(x, z, 0.15)) continue;
         const v = viewAt(x, z);
         if (R() < 0.17 && e > 1.3 && v < 0.5) { const kind = R() < 0.62 ? 0 : R() < 0.5 ? 2 : 3, scale = 0.6 + R() * 0.5, size = [0.75, 1.25, 0.6, 0.6][kind] * scale; if (e > size + 0.3 && bush.free(x, z, size * 1.35) && fernDiscs.free(x, z, size * 0.7)) { bush.add(x, z, size * 1.35); fernDiscs.add(x, z, size * 0.7); put(shrubs, kind, x, z, scale); } continue; }
         const scale = (0.62 + R() * 0.72) * (0.8 + 0.2 * Math.min(1, e / 1.6)) * (v > 0.5 ? 0.75 : 1);

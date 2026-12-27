@@ -47,8 +47,8 @@ export function buildZones(creek, seed, weights = null) {
     out.id = best; out.name = ZONES[best]; out.weight = out.weights[best];
     return out;
   };
-  // Two RGBA textures for shaders: A = cedar, mixed, bamboo, clearing. B = creek, shrine, ridge, unused.
+  // Two RGBA textures for shaders: A = cedar, mixed, bamboo, clearing. B = creek, shrine, ridge, meadow.
   const mapA = new Uint8Array(N * 4), mapB = new Uint8Array(N * 4);
-  for (let k = 0; k < N; k++) for (let q = 0; q < ZONES.length; q++) (q < 4 ? mapA : mapB)[k * 4 + (q & 3)] = w[q][k] * 255 + 0.5;
+  for (let k = 0; k < N; k++) for (let q = 0; q < Math.min(8, ZONES.length); q++) (q < 4 ? mapA : mapB)[k * 4 + (q & 3)] = w[q][k] * 255 + 0.5;
   return { names: ZONES, id, size: NC, cell: COARSE, weights: w, weight, at, mapA, mapB };
 }
