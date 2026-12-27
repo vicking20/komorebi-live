@@ -60,8 +60,8 @@ export function createGame({ engine, world, car, ghostCar, audio, ui, fx, canvas
   const settings = () => ui.settings;
 
   const remotes = new Map();
-  const raceState = { route: '', sent: 0, accepted: [], declined: [], timer: 0, invite: null };
-  let multiStatus = {}, sendT = 0, raceStarting = false;
+  const raceState = { route: '', sent: 0, accepted: [], declined: [], timer: 0, invite: null, board: null, rematch: null };
+  let multiStatus = {}, sendT = 0, rankT = 0, raceStarting = false;
   const refreshInfo = () => ui.setInfo({ multi: { ...multiStatus, race: { route: raceState.route, sent: raceState.sent, accepted: raceState.accepted, declined: raceState.declined } } });
   const multi = createMulti({
     onPose: (id, p) => {
@@ -94,9 +94,16 @@ export function createGame({ engine, world, car, ghostCar, audio, ui, fx, canvas
       ui.setInfo({ invite: null }); refreshInfo();
       enterRace(R, m.w, m.at);
     },
-    onFinish: m => ui.toast(`${m.from}: ${time(m.time)}`),
+    onFinish: m => {
+      if (!g.multiRace || m.at !== g.raceAt || m.route !== g.race?.route?.id) return;
+      recordFinish({ id: m.id || m.from, name: m.from, time: m.time });
+    },
     onStatus: s => {
       multiStatus = s;
+      if (raceState.board) {
+        for (const p of s.peers) if (!raceState.board.has(p.id)) raceState.board.set(p.id, { id: p.id, name: p.name, time: null });
+        ui.setInfo({ standings: standings() });
+      }
       ui.setInfo({ multi: { ...s, race: { route: raceState.route, sent: raceState.sent, accepted: raceState.accepted, declined: raceState.declined } }, online: s.state === 'online' ? multi.count : 0 });
       if (s.state === 'error') ui.toast(s.error);
     },
@@ -120,7 +127,7 @@ export function createGame({ engine, world, car, ghostCar, audio, ui, fx, canvas
 
   async function play({ mode, route, conditions }) {
     await cut(async () => {
-      setConditions(conditions || g.cond); ghostCar && (ghostCar.root.visible = false); g.drift.reset(); g.race = null; g.countdown = null; g.raceAt = 0; g.multiRace = false; g.hudOff = false; g.missed = 0; g.kind = mode; g.sections = [];
+      setConditions(conditions || g.cond); ghostCar && (ghostCar.root.visible = false); g.drift.reset(); g.race = null; g.countdown = null; g.raceAt = 0; g.multiRace = false; raceState.board = null; raceState.rematch = null; g.hudOff = false; g.missed = 0; g.kind = mode; g.sections = [];
       if (mode === 'free') { place(world.freeStart || home); }
       else { const R = layout.routes.find(r => r.id === route) || layout.routes[0]; g.race = createRace(R, mode === 'time' ? store.get('ghost:' + R.id) : null); place(R.start); g.countdown = 3.4; world.gates?.show(R); }
       if (mode === 'free') world.gates?.hide();
@@ -136,6 +143,10 @@ export function createGame({ engine, world, car, ghostCar, audio, ui, fx, canvas
       await play({ mode: 'time', route: R.id, conditions: w || g.cond });
       g.raceAt = at;
       g.multiRace = true;
+      raceState.board = new Map();
+      if (multi.self) raceState.board.set(multi.self.id, { id: multi.self.id, name: multi.self.name, time: null });
+      for (const p of multi.peers) raceState.board.set(p.id, { id: p.id, name: p.name, time: null });
+      ui.setInfo({ standings: null, rank: null });
     } finally { raceStarting = false; }
   }
   function startMultiRace(route, w, ids = null) {
@@ -148,9 +159,51 @@ export function createGame({ engine, world, car, ghostCar, audio, ui, fx, canvas
     enterRace(R, w, at);
   }
 
+  const ordinal = n => ['1st', '2nd', '3rd'][n - 1] || n + 'th';
+  function standings() {
+    if (!raceState.board) return null;
+    const rows = [...raceState.board.values()].sort((a, b) => a.time == null ? 1 : b.time == null ? -1 : a.time - b.time);
+    rows.forEach((r, i) => { r.place = r.time == null ? null : i + 1; r.mine = r.id === multi.self?.id; });
+    return rows;
+  }
+  function liveRank() {
+    const R = g.race?.route;
+    if (!raceState.board || raceState.board.size < 2 || !R || g.countdown !== null) return null;
+    const rows = [...raceState.board.values()].map(r => {
+      let prog = -1;
+      if (r.time == null) {
+        if (r.id === multi.self?.id) prog = g.race?.progress || 0;
+        else {
+          const p = multi.peers.find(q => q.id === r.id)?.pose;
+          if (p) prog = R.project(p[0], p[1]).s / R.lengthM;
+        }
+      }
+      return { id: r.id, time: r.time, prog, mine: r.id === multi.self?.id };
+    });
+    rows.sort((a, b) => a.time != null ? b.time != null ? a.time - b.time : -1 : b.time != null ? 1 : b.prog - a.prog);
+    const i = rows.findIndex(r => r.mine);
+    return i < 0 ? null : { place: i + 1, of: rows.length };
+  }
+  function recordFinish(row) {
+    if (!raceState.board) return;
+    const cur = raceState.board.get(row.id) || { id: row.id, name: row.name, time: null };
+    if (cur.time != null && cur.time <= row.time) return;
+    cur.name = row.name; cur.time = row.time; raceState.board.set(row.id, cur);
+    ui.toast(`${row.name}: ${time(row.time)}`);
+    const rows = standings(), mine = rows.find(r => r.mine);
+    if (mine?.place != null && rows.length > 1) ui.toast(`${ordinal(mine.place)} of ${rows.length}`, { kind: 'place' });
+    ui.setInfo({ standings: rows });
+  }
+
   function finish() {
     const R = g.race.route, all = bests(), old = all[R.id] || {};
-    if (g.multiRace) { g.multiRace = false; multi.finish({ route: R.id, time: g.race.time }); }
+    if (g.multiRace) {
+      g.multiRace = false;
+      multi.finish({ route: R.id, time: g.race.time, at: g.raceAt, id: multi.self?.id });
+      raceState.rematch = { route: R.id };
+      recordFinish({ id: multi.self?.id, name: multi.self?.name, time: g.race.time });
+    }
+    const board = standings();
     g.mode = 'result'; input.enable(false); g.resultT = 0; audio.oneShot('finish'); cams.orbit.yaw = Math.atan2(cams.camera.position.x - st.pos[0], cams.camera.position.z - st.pos[2]); Object.assign(cams.orbit, { pitch: 0.16, dist: 6.2, auto: 0.12, shift: -1.1, roll: 0, lift: 0 }); g.camTo = null;
     const medals = world.medals[R.id];
     if (g.kind === 'time') {
@@ -158,7 +211,7 @@ export function createGame({ engine, world, car, ghostCar, audio, ui, fx, canvas
       for (let i = 0; i < S; i++) { const k = Math.round(((i + 1) * splits.length) / S) - 1, end = splits[k], b0 = i && prev?.splits ? prev.splits[Math.round((i * splits.length) / S) - 1] : 0, b1 = prev?.splits?.[k]; sections.push({ name: ['First sector', 'Second sector', 'Third sector', 'Finish'][i], time: end - last, delta: b1 !== undefined ? end - last - (b1 - b0) : null }); last = end; }
       const medal = medalFor(medals.time, t, 'time'), next = nextGoal(t, medals.time, 'time'); if (medal) setTimeout(() => audio.oneShot('medal'), 1700);
       if (best === null || t < best) { all[R.id] = { ...old, time: t }; store.set('bests', all); store.set('ghost:' + R.id, { time: t, splits, ghost: g.race.ghost }); }
-      setTimeout(() => { g.music('result'); ui.setScreen('result', { mode: 'time', route: R.id, name: R.name, time: t, best, medal, sections, next }); }, 1400);
+      setTimeout(() => { g.music('result'); ui.setScreen('result', { mode: 'time', route: R.id, name: R.name, time: t, best, medal, sections, next, standings: board }); }, 1400);
     } else {
       g.drift.bank(); const s = { ...g.drift.state }, t = g.race.time, best = old.drift ?? null, medal = medalFor(medals.drift, s.score, 'drift'), next = nextGoal(s.score, medals.drift, 'drift'); if (medal) setTimeout(() => audio.oneShot('medal'), 1700);
       if (best === null || s.score > best) { all[R.id] = { ...old, drift: s.score }; store.set('bests', all); }
@@ -172,7 +225,7 @@ export function createGame({ engine, world, car, ghostCar, audio, ui, fx, canvas
   function resetCar() { const p = g.race ? g.race.resetPose() : nearestPose(); place(p); ui.toast('Back on the lane', { icon: 'reset' }); }
   function nearestPose() { const r = layout.nearestRoad(st.pos[0], st.pos[2]); if (!r?.road) return home; const R = r.road, i = Math.max(0, Math.min(R.n - 1, Math.round(r.s / R.step))); const h = Math.atan2(R.tx[i], R.tz[i]), a = Math.abs(Math.atan2(Math.sin(h - heading()), Math.cos(h - heading()))); return { x: R.x[i], z: R.z[i], heading: a > Math.PI / 2 ? h + Math.PI : h }; }
 
-  function toMenu(to = 'menu') { return cut(async () => { g.mode = 'menu'; g.countdown = null; g.raceAt = 0; g.multiRace = false; g.rev = 0; g.race = null; g.kind = null; g.photo = null; g.paused = false; raceState.timer = 0; raceState.invite = null; ui.setInfo({ invite: null }); for (const r of remotes.values()) r.car.root.visible = false; world.gates?.hide(); ghostCar && (ghostCar.root.visible = false); engine.post.settings.dof = null; engine.post.settings.exposure = 1; atHome(to); input.enable(false); audio.oneShot('uiBack'); g.music('menu'); }); }
+  function toMenu(to = 'menu') { return cut(async () => { g.mode = 'menu'; g.countdown = null; g.raceAt = 0; g.multiRace = false; g.rev = 0; g.race = null; g.kind = null; g.photo = null; g.paused = false; raceState.timer = 0; raceState.invite = null; raceState.rematch = null; ui.setInfo({ invite: null, standings: null, rank: null }); for (const r of remotes.values()) r.car.root.visible = false; world.gates?.hide(); ghostCar && (ghostCar.root.visible = false); engine.post.settings.dof = null; engine.post.settings.exposure = 1; atHome(to); input.enable(false); audio.oneShot('uiBack'); g.music('menu'); }); }
   const CAMS = { title: { yaw: 1.30, pitch: 0.44, dist: 9.4, fov: 42, shift: 0.1, auto: 0.006 }, menu: { yaw: 0.72, pitch: 0.075, dist: 5.6, fov: 44, shift: -1.15, auto: 0.02 }, garage: { yaw: 0.95, pitch: 0.12, dist: 5.4, fov: 42, shift: -0.95, auto: 0.09 }, routes: { yaw: 2.3, pitch: 0.16, dist: 7.4, fov: 44, shift: -1.2, auto: 0.02 }, conditions: { yaw: 2.75, pitch: 0.12, dist: 7.8, fov: 48, shift: -1.0, auto: 0.02 }, settings: { yaw: 0.72, pitch: 0.075, dist: 5.6, fov: 44, shift: -1.15, auto: 0.02 } };
   function menuCam(name, smooth = false) { const c = CAMS[name]; if (!c) return; if (smooth) g.camTo = { ...c }; else { Object.assign(cams.orbit, c); g.camTo = null; } }
 
@@ -206,7 +259,8 @@ export function createGame({ engine, world, car, ghostCar, audio, ui, fx, canvas
     if (name === 'start') { audio.resume?.(); g.music('menu'); g.want = 'menu'; cut(() => atHome(g.want)); }
     else if (name === 'screen') { if (g.mode === 'menu') { g.want = p.name; if (p.name === 'title') cut(onBridge); else if (!g.bridge) menuCam(p.name, true); } else if (p.name === 'garage') menuCam('garage'); }
     else if (name === 'play') play(p); else if (name === 'pause') pause(); else if (name === 'resume') resume();
-    else if (name === 'restart') play({ mode: g.kind, route: g.race?.route.id, conditions: g.cond }); else if (name === 'reset') { resume(); resetCar(); }
+    else if (name === 'restart') { if (raceState.rematch && multi.active) startMultiRace(raceState.rematch.route, g.cond); else play({ mode: g.kind, route: g.race?.route.id, conditions: g.cond }); }
+    else if (name === 'reset') { resume(); resetCar(); }
     else if (name === 'quit') toMenu(p.to); else if (name === 'settings') applySettings();
     else if (name === 'garage') applyGarage(p); else if (name === 'conditions') { if (g.cond !== p.id) setConditions(p.id); }
     else if (name === 'multiDrop') { if (!multi.active || multi.room !== 'WORLD') multi.join('WORLD'); play({ mode: 'free' }); }
@@ -257,8 +311,8 @@ export function createGame({ engine, world, car, ghostCar, audio, ui, fx, canvas
     carBodies.length = 0;
     for (const r of remotes.values()) if (g.time - r.at < 3) carBodies.push(r.target);
     if (driving || g.mode === 'result') {
-      if (g.raceAt) g.countdown = Math.max(0, (g.raceAt - Date.now()) / 1000);
-      if (g.countdown !== null) { if (!g.raceAt) g.countdown -= dt; const c = Math.ceil(g.countdown); if (c !== g.lastCount) { g.lastCount = c; audio.oneShot(c > 0 ? 'countdown' : 'go'); } g.rev += (inp.throttle - g.rev) * Math.min(1, dt * 6); inp.throttle = 0; inp.brake = 0; inp.handbrake = 1; inp.steer = 0; if (g.countdown <= 0) { g.countdown = null; g.raceAt = 0; g.race.start(); } }
+      if (g.raceAt && g.countdown !== null) g.countdown = Math.max(0, (g.raceAt - Date.now()) / 1000);
+      if (g.countdown !== null) { if (!g.raceAt) g.countdown -= dt; const c = Math.ceil(g.countdown); if (c !== g.lastCount) { g.lastCount = c; audio.oneShot(c > 0 ? 'countdown' : 'go'); } g.rev += (inp.throttle - g.rev) * Math.min(1, dt * 6); inp.throttle = 0; inp.brake = 0; inp.handbrake = 1; inp.steer = 0; if (g.countdown <= 0) { g.countdown = null; g.race.start(); } }
       if (g.mode === 'result') { inp.throttle = 0; inp.brake = 0.7; inp.steer = 0; inp.handbrake = Math.abs(st.speed) < 2 ? 1 : 0; }
       vehicle.step(dt, inp); const v = st;
       if (st.impact > 1.2) { cams.addShake(Math.min(1, st.impact * 0.09) * g.shake); input.rumble(st.impact * 0.12, st.impact * 0.08, 140); }
@@ -271,6 +325,7 @@ export function createGame({ engine, world, car, ghostCar, audio, ui, fx, canvas
     const target = inp.brake > 0.05 && driving ? 1 : 0; car.uniforms.uBrake.value += (target - car.uniforms.uBrake.value) * Math.min(1, dt * 18); if (driving) car.uniforms.uDirt.value = Math.max(0.12, Math.min(1, car.uniforms.uDirt.value + dt * (g.cond === 'rain' ? -0.012 : 0.0016) * Math.min(1, Math.abs(st.speed) / 12)));
     car.update(st);
     if ((sendT -= dt) <= 0 && multi.active) { sendT = 0.08; multi.pose([st.pos[0], st.pos[2], heading(), st.speed]); }
+    if ((rankT -= dt) <= 0 && driving && (g.multiRace || raceState.board)) { rankT = 0.5; ui.setInfo({ rank: liveRank() }); }
     for (const r of remotes.values()) { const seen = g.mode === 'drive' && g.time - r.at < 4; r.car.root.visible = seen; if (seen) r.car.move(r.target, layout, dt); }
     if (ghostCar) { const gh = g.race?.best?.ghost, on = driving && g.kind === 'time' && gh && g.countdown === null && ghostPose(gh, g.race.time, gp); ghostCar.root.visible = !!on; if (on) ghostCar.pose(gp, layout, dt); }
 

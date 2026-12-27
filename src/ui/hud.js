@@ -44,7 +44,13 @@ export function createHud({ emit, settings, onPause }) {
 
   // Last written values
   let kind = null, map = null, red = 0, kmh = -1, gearNow = '', hot = null, cs = -1, dcs = NaN, mode = '', chainNow = -1, multNow = -1, scoreNow = -1;
-  let revs = -1, prog = -1, holdNow = -1, wrongNow = false, countNow = null, slow = null, tShown = 0, lastT = 0, turn = false, units = '', compact = null, active = null, carX = 0, carZ = 0, onlineNow = -1;
+  let revs = -1, prog = -1, holdNow = -1, wrongNow = false, countNow = null, slow = null, tShown = 0, lastT = 0, turn = false, units = '', compact = null, active = null, carX = 0, carZ = 0, onlineNow = -1, standing = null, rank = null;
+  const ordinal = n => ['1st', '2nd', '3rd'][n - 1] || n + 'th';
+  const onlineLabel = () => {
+    const place = rank?.place || (standing?.length > 1 && standing.find(r => r.mine)?.place);
+    const of = rank?.of || standing?.length;
+    return place ? `${ordinal(place)} of ${of}` : onlineNow > 1 ? `${onlineNow} online` : '';
+  };
 
   function setRed(r) { red = r; dim.innerHTML = lit.innerHTML = ruler(r); }
   setRed(0.88);
@@ -62,7 +68,9 @@ export function createHud({ emit, settings, onPause }) {
   return {
     el, minimap: mini,
     setMap(m) { map = m; mini.setMap(m); },
-    setOnline(n) { if (n !== onlineNow) { onlineNow = n; online.textContent = n > 1 ? `${n} online` : ''; online.hidden = n <= 1; } },
+    setOnline(n) { if (n !== onlineNow) { onlineNow = n; online.textContent = onlineLabel(); online.hidden = !online.textContent; } },
+    setStandings(rows) { standing = rows; online.textContent = onlineLabel(); online.hidden = !online.textContent; },
+    setRank(r) { rank = r; online.textContent = onlineLabel(); online.hidden = !online.textContent; },
     resetTouch: pad.reset,
 
     /** kind: 'free' | 'time' | 'drift'. data: { route: id } */
@@ -73,8 +81,9 @@ export function createHud({ emit, settings, onPause }) {
       mini.setRoute(k === 'free' ? null : r?.id);
       notches.replaceChildren(...(r ? r.marks.filter(m => m.s > 5 && m.s < r.length - 5).map(m => h('i', { style: `left:${(m.s / r.length * 100).toFixed(2)}%` })) : []));
       // Start from known values, so nothing of the last run flashes up.
-      cs = dcs = chainNow = multNow = scoreNow = prog = -1; mode = ''; countNow = null; slow = null; active = null;
+      cs = dcs = chainNow = multNow = scoreNow = prog = -1; mode = ''; countNow = null; slow = null; active = null; standing = null; rank = null;
       deltaEl.classList.remove('is-on'); drift.classList.remove('is-chain'); wrong.classList.remove('is-on'); wrongNow = false; count.textContent = '';
+      online.textContent = onlineLabel(); online.hidden = !online.textContent;
       total.data = '0'; clock.data = time(0); run.style.transform = 'scaleX(0)';
     },
 

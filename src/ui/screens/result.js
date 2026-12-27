@@ -25,15 +25,30 @@ export function result(ctx, d = {}) {
     h('td', { class: s.delta > 0 ? 'd is-slow' : 'd' }, s.delta == null ? '' : delta(s.delta)),
     // Bar around a centre line: left is faster, right is slower. Two seconds fill one side.
     h('td.b', {}, s.delta == null ? null : h('i', { class: s.delta > 0 ? 'is-slow' : null, style: `width:${Math.min(50, Math.abs(s.delta) * 25).toFixed(1)}%` })));
+  const ordinal = n => ['1st', '2nd', '3rd'][n - 1] || n + 'th';
+  const standing = r => h('tr', {}, h('th', { scope: 'row', class: r.mine ? 'is-mine' : null }, r.place == null ? '–' : ordinal(r.place)),
+    h('td', {}, r.mine ? h('b', {}, r.name) : r.name), h('td.t', {}, r.time == null ? '–' : time(r.time)));
+  const multi = (d.standings || []).length > 1;
   const body = drift
     ? h('dl.facts', {}, (d.facts || []).map(([k, v]) => h('div', {}, h('dt', {}, k), h('dd', {}, v))))
-    : h('table.sections', { class: (d.sections || []).some(s => s.delta != null) ? 'sections' : 'sections is-first' }, h('tbody', {}, (d.sections || []).map(section)));
+    : multi
+      ? h('table.sections.s-standings', {}, h('tbody', {}, (d.standings || []).map(standing)))
+      : h('table.sections', { class: (d.sections || []).some(s => s.delta != null) ? 'sections' : 'sections is-first' }, h('tbody', {}, (d.sections || []).map(section)));
 
   const el = h('section.screen.s-result', { 'aria-label': 'Result' },
     h('header', {}, h('h1', {}, done ? fmt(value) : 'No result'), h('p.sub', {}, d.name || ''), h('p', { class: better ? 'news is-best' : 'news' }, news)),
     h('div.prize', {}, icon(medal(d.medal), 'coin'), h('p', {}, h('b', {}, d.medal ? MEDALS[d.medal] : 'No medal yet'), d.next && h('span', {}, t(drift ? '{0} from {1}' : '{0} up to {1}', t(MEDALS[d.next.medal]), fmt(d.next.value))))),
     body,
-    h('nav.actions', {}, entry('Again', () => ctx.send('restart')), entry('Other route', quit('routes')), entry('Main menu', quit('menu'))),
+    h('nav.actions', {}, entry(multi ? 'Race again' : 'Again', () => ctx.send('restart')), entry('Other route', quit('routes')), entry('Main menu', quit('menu'))),
     hints(['ok', 'Select']));
-  return { el, first: el.querySelector('.actions .entry'), back: quit('menu') };
+  return {
+    el, first: el.querySelector('.actions .entry'), back: quit('menu'),
+    standings(rows) {
+      if (!rows || rows.length < 2) return;
+      body.classList.add('s-standings');
+      body.querySelector('tbody')?.replaceChildren(...rows.map(standing));
+      const again = el.querySelector('.actions .entry span, .actions .entry');
+      if (again) again.textContent = t('Race again');
+    },
+  };
 }

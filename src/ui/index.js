@@ -194,6 +194,8 @@ export function createUI(root, { store, onAction = () => {} } = {}) {
       Object.assign(info, o);
       if (o.multi && name === 'multi') cur.render?.();
       if (o.online !== undefined) hud.setOnline(o.online);
+      if (o.rank !== undefined) hud.setRank(o.rank);
+      if (o.standings !== undefined) { hud.setStandings(o.standings); if (o.standings && name === 'result') cur.standings?.(o.standings); }
       if (o.invite !== undefined) showInvite(o.invite);
     },
     setLantern(id) { const l = map.lanterns.find(l => l.id === id); if (l) { l.found = true; hud.minimap.redraw(); } },
