@@ -48,7 +48,7 @@ export const SETTINGS = {
   steerHelp: 'light', gears: 'auto', units: 'kmh', language: 'en',
 };
 
-export const QUALITY = [['auto', 'Auto'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra'], ['max', 'Max']];
+export const QUALITY = [['auto', 'Auto'], ['minimal', 'Minimal'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra'], ['max', 'Max']];
 export const FRAME_RATES = [['monitor', 'Monitor'], ['30', '30 fps'], ['60', '60 fps'], ['120', '120 fps'], ['uncapped', 'Uncapped']];
 
 // `keys` marks tips about keys, they are not shown on touch devices.

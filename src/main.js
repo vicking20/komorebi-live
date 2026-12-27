@@ -29,7 +29,7 @@ async function boot() {
     routes: L.routes.map(r => ({ id: r.id, name: r.name, text: ROUTE_TEXT[r.id], length: r.lengthM, closed: true, climb: r.climb, points: Array.from({ length: Math.floor(r.line.x.length / 4) }, (_, i) => [r.line.x[i * 4], r.line.y ? r.line.y[i * 4] : 0, r.line.z[i * 4]]), checkpoints: r.checkpoints, medals: world.medals[r.id].time, driftMedals: world.medals[r.id].drift })),
     lanterns: L.lanterns.map((l, i) => ({ id: i, x: l.x, z: l.z, found: found.has(i), hint: l.hint })) });
   game = createGame({ engine, world, car, ghostCar, audio, ui, fx, canvas, quality, set }); window.__game = game; window.__engine = engine; window.__world = world; window.__car = car; window.__fx = fx;
-  game.applyGarage(store.get('garage') || {}); if (losses() > 1) ui.settings.quality = 'auto'; game.applySettings(); if (losses() > 1) { quality.set('low'); quality.top = 1; } game.setConditions(store.get('conditions') || 'sun');
+  game.applyGarage(store.get('garage') || {}); if (losses() > 1) ui.settings.quality = 'auto'; game.applySettings(); if (losses() > 1) { quality.set('minimal'); quality.top = 0; } game.setConditions(store.get('conditions') || 'sun');
   step(0.90, 'Light and colour'); window.__programs = await engine.warm(k => window.__lost || ui.setProgress(0.90 + 0.07 * k, 'Light and colour'));
   step(0.97, 'The last leaves'); for (let i = 0; i < 3; i++) { game.frame(1 / 60); await new Promise(r => setTimeout(r, 0)); }
   step(1, 'Ready'); let last = performance.now(), label = '', busy = 0, acc = 0, refresh = 60, samples = [];

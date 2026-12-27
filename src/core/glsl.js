@@ -41,8 +41,9 @@ vec3 windOffset(vec3 wp, float bend, float flutter, float phase, float t){
 // Everything a fragment needs to be lit. PASS_LIGHT: once per pixel for the whole picture, what differs between surfaces comes from the buffer.
 export const LIGHTING = /* glsl */`
 #ifdef PASS_LIGHT
-bool gLeaf=false, gCar=false, gGround=false; uniform samplerCube uEnvNear; uniform int uTaps;
+bool gLeaf=false, gCar=false, gGround=false; uniform samplerCube uEnvNear;
 #endif
+uniform int uTaps;
 uniform highp sampler2DShadow uShadowTex;
 uniform highp sampler3D uVisTex;
 uniform highp sampler3D uSunVisTex;
@@ -89,14 +90,13 @@ float cascadeShadow(int i,vec3 p,vec3 n,float rot,float soft){
   vec3 q=(uShadowMat[i]*vec4(p+n*info.z*(1.6+3.4*graze),1.)).xyz;
   float size=i==0?uShadowPx.z:uShadowPx.w, r=max(soft/(info.z*size),.75/size); float s=0.;
   float bias=(info.z*.7+soft*.55)*(1.+1.6*graze)/info.w;
+  int N=uTaps;
   #if defined(PASS_LIGHT)
-  int N=gLeaf?(uTaps+1)/2:uTaps;
+  if(gLeaf) N=(N+1)/2;
   #elif defined(SCATTER)&&defined(HAS_ALPHA)
-  const int N=(SHADOW_TAPS+1)/2; // the leaves are finer than the noise of fewer taps, and time averages it
-  #else
-  const int N=SHADOW_TAPS;
+  N=(N+1)/2; // the leaves are finer than the noise of fewer taps, and time averages it
   #endif
-  for(int k=0;k<N;k++){ float a=(float(k)+.5)/float(N), th=float(k)*2.39996+rot; vec2 o=vec2(cos(th),sin(th))*sqrt(a)*r;
+  for(int k=0;k<12;k++){ if(k>=N) break; float a=(float(k)+.5)/float(N), th=float(k)*2.39996+rot; vec2 o=vec2(cos(th),sin(th))*sqrt(a)*r;
     vec2 uv=clamp(q.xy+o,1.5/size,1.-1.5/size); s+=textureLod(uShadowTex,vec3((uv*size+info.xy)/uShadowPx.xy,q.z-bias*(.35+sqrt(a))),0.); }
   return s/float(N);
 }

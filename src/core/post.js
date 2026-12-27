@@ -10,6 +10,7 @@ export class Post {
     const t = () => ({ value: null }); this.invProj = { value: new THREE.Matrix4() }; this.proj = { value: new THREE.Matrix4() }; this.view = { value: new THREE.Matrix4() }; this.invViewProj = { value: new THREE.Matrix4() };
     this.shared = { uInvProj: this.invProj, uProj: this.proj, uView: this.view, uInvViewProj: this.invViewProj, uFrame: G.uFrame, uRes: G.uRes };
     this.settings = { ao: true, aoRadius: 0.75, motionBlur: 0.34, dof: null, bloom: 0.045, volumetric: true, grain: 0.028, vignette: 0.32, sharpen: 0.35, saturation: 1.06, contrast: 1.21, exposure: 1, autoExposure: 0.66 };
+    this.black = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); this.black.needsUpdate = true;
 
     this.gtao = new Pass('gtao', `uniform sampler2D tDepth,tPre; uniform mat4 uProj,uView; uniform vec4 uRes; uniform float uFrame,uRadius; ${DEPTH}
       float arc(float h,float n){ return .25*(-cos(2.*h-n)+cos(n)+2.*h*sin(n)); }

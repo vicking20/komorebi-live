@@ -15,11 +15,12 @@ import { createLight, createUnpack } from './light.js';
 // scale: drawn pixels per side, the rest comes from earlier frames. pixels: most pixels of the finished picture. lod: how far every level of detail reaches.
 // grove: share of the extra undergrowth between the plants of the layout. litter: reach of the loose leaves. shadow: texels of the shadow maps per side.
 export const QUALITY = {
-  low:    { scale: 0.50, pixels: 1.5e6, shadowTaps: 4, probeFaces: 1, probeRest: 2, probeSize: 96, lod: 0.6, litter: 0.6, shadow: 1, grove: 0, relief: 0, volumetric: true, mb: true },
-  medium: { scale: 0.67, pixels: 2.1e6, shadowTaps: 6, probeFaces: 1, probeRest: 1, probeSize: 192, lod: 1.0, litter: 1.0, shadow: 1, grove: 0, relief: 10, volumetric: true, mb: true },
-  high:   { scale: 0.80, pixels: 8.3e6, shadowTaps: 10, probeFaces: 1, probeRest: 1, probeSize: 256, lod: 1.5, litter: 1.25, shadow: 1, grove: 0, relief: 18, volumetric: true, mb: true },
-  ultra:  { scale: 0.72, pixels: 8.3e6, shadowTaps: 10, probeFaces: 1, probeRest: 1, probeSize: 256, lod: 2.4, litter: 1.4, shadow: 1.5, grove: 0.5, relief: 18, volumetric: true, mb: true },
-  max:    { scale: 0.70, pixels: 8.3e6, shadowTaps: 12, probeFaces: 1, probeRest: 1, probeSize: 256, lod: 3.6, litter: 1.6, shadow: 2, grove: 1, relief: 22, volumetric: true, mb: true },
+  minimal:{ scale: 0.34, pixels: 5.0e5, shadowTaps: 1, probeFaces: 1, probeRest: 6, probeSize: 48, lod: 0.28, litter: 0.25, shadow: 0.25, fine: 512, cascades: 1, grove: 0, relief: 0, volumetric: false, mb: false, ao: false, bloom: 0 },
+  low:    { scale: 0.42, pixels: 1.0e6, shadowTaps: 2, probeFaces: 1, probeRest: 4, probeSize: 64, lod: 0.45, litter: 0.45, shadow: 0.5, fine: 1024, cascades: 1, grove: 0, relief: 0, volumetric: false, mb: false, ao: false, bloom: 0 },
+  medium: { scale: 0.62, pixels: 1.8e6, shadowTaps: 4, probeFaces: 1, probeRest: 2, probeSize: 128, lod: 0.9, litter: 1.0, shadow: 1, fine: 2048, cascades: 3, grove: 0, relief: 10, volumetric: true, mb: true, ao: true, bloom: 0.045 },
+  high:   { scale: 0.80, pixels: 8.3e6, shadowTaps: 10, probeFaces: 1, probeRest: 1, probeSize: 256, lod: 1.5, litter: 1.25, shadow: 1, fine: 2048, cascades: 3, grove: 0, relief: 18, volumetric: true, mb: true, ao: true, bloom: 0.045 },
+  ultra:  { scale: 0.72, pixels: 8.3e6, shadowTaps: 10, probeFaces: 1, probeRest: 1, probeSize: 256, lod: 2.4, litter: 1.4, shadow: 1.5, fine: 2048, cascades: 3, grove: 0.5, relief: 18, volumetric: true, mb: true, ao: true, bloom: 0.045 },
+  max:    { scale: 0.70, pixels: 8.3e6, shadowTaps: 12, probeFaces: 1, probeRest: 1, probeSize: 256, lod: 3.6, litter: 1.6, shadow: 2, fine: 2048, cascades: 3, grove: 1, relief: 22, volumetric: true, mb: true, ao: true, bloom: 0.045 },
 };
 export const LEVELS = Object.keys(QUALITY);
 const halton = (i, b) => { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i % b); i = Math.floor(i / b); } return r; };
@@ -30,9 +31,9 @@ export class Engine {
     r.outputColorSpace = THREE.LinearSRGBColorSpace; r.toneMapping = THREE.NoToneMapping; r.autoClear = false; r.info.autoReset = false; r.setPixelRatio(1); r.sortObjects = true;
     // Draw calls with the same program follow each other: changing it costs the driver more than the draw itself.
     const rank = m => (m.rank ||= r.properties.get(m).currentProgram?.id || 0); r.setOpaqueSort((a, b) => a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || rank(a.material) - rank(b.material) || a.material.id - b.material.id || a.z - b.z || a.id - b.id);
-    this.gl = r.getContext(); this.quality = { ...QUALITY[quality], name: quality }; createMaterial.shadowTaps = this.quality.shadowTaps;
+    this.gl = r.getContext(); this.quality = { ...QUALITY[quality], name: quality }; createMaterial.shadowTaps = 12;
     this.scene = new THREE.Scene(); this.scene.matrixWorldAutoUpdate = false;
-    this.sky = new Sky(); this.skyvis = new SkyVisibility(); this.shadows = new Shadows(); this.probe = new Probe(this.quality.probeSize); this.post = new Post(); this.light = createLight(this.probe.uEnv, this.post.invViewProj); this.unpack = createUnpack(this.post.invViewProj); G.uTaps.value = this.quality.shadowTaps; this.shadows.setScale(this.quality.shadow);
+    this.sky = new Sky(); this.skyvis = new SkyVisibility(); this.shadows = new Shadows(); this.probe = new Probe(this.quality.probeSize); this.post = new Post(); this.light = createLight(this.probe.uEnv, this.post.invViewProj); this.unpack = createUnpack(this.post.invViewProj); G.uTaps.value = this.quality.shadowTaps; this.shadows.setScale(this.quality.shadow, this.quality.fine); this.shadows.setCascades(this.quality.cascades);
     this.scatter = new Scatter(this); this.frame = 0; this.time = 0; this.meshes = []; this.timers = {}; this.pending = []; this.timing = false; this.timerExt = this.gl.getExtension('EXT_disjoint_timer_query_webgl2');
     this.beforeProbe = null; this.hideInProbe = [];
     G.uNoise.value = makeNoise(); this.setLanes(new Uint8Array([255]), 1); // no lanes yet
@@ -50,7 +51,16 @@ export class Engine {
   add(geometry, set, flags) { const m = new THREE.Mesh(geometry, set.main); applyMaterial(m, set, flags); return this.addMesh(m); }
   addTransparent(obj) { obj.traverse(o => o.layers.set(LAYER.TRANSPARENT)); this.scene.add(obj); obj.updateMatrixWorld(true); return obj; }
   /** Everything of a quality level that can change while the game runs. */
-  setLevel(name) { Object.assign(this.quality, QUALITY[name], { name }); G.uTaps.value = this.quality.shadowTaps; this.shadows.setScale(this.quality.shadow); this.shadows.force = true; this.onLevel?.(this.quality); }
+  setLevel(name) {
+    const q = Object.assign(this.quality, QUALITY[name], { name });
+    G.uTaps.value = q.shadowTaps;
+    this.shadows.setScale(q.shadow, q.fine); this.shadows.setCascades(q.cascades); this.shadows.force = true;
+    this.probe.setSize(q.probeSize);
+    this.post.settings.ao = q.ao !== false; this.post.settings.volumetric = q.volumetric !== false;
+    this.post.settings.motionBlur = q.mb === false ? 0 : (this.post.userBlur ?? 0.34);
+    this.post.settings.bloom = q.bloom ?? 0.045;
+    this.onLevel?.(q);
+  }
   /** ground: { data: Float32Array n*n row-major in z, n, x0, z0, size } */
   setGround({ data, n, x0, z0, size }) {
     this.ground = { data, n, x0, z0, size };
@@ -125,13 +135,14 @@ export class Engine {
     if (S.volumetric && this.quality.volumetric) this._t('air', () => { P.volume.u.tDepth.value = this.depth; P.volume.render(r, P.rVol); const a = P.atmos.u; a.tCol.value = src; a.tVol.value = P.rVol.texture; a.tDepth.value = this.depth; P.atmos.render(r, P.rAtm); src = P.rAtm.texture; });
     this._t('taa', () => { const t = P.taa.u, out = P.hist[P.hi], prev = P.hist[1 - P.hi]; t.tCol.value = src; t.tHist.value = prev.texture; t.tPre.value = this.rPre.texture; t.tDepth.value = this.depth; t.uReset.value = P.reset ? 1 : 0; P.taa.render(r, out); P.hi = 1 - P.hi; src = out.texture; });
     if (S.dof) this._t('dof', () => { const d = P.dof.u; d.tCol.value = src; d.tDepth.value = this.depth; d.uFocus.value = S.dof.focus; d.uAperture.value = S.dof.aperture; P.dof.render(r, P.rDof); src = P.rDof.texture; });
-    if (S.motionBlur > 0) this._t('blur', () => { P.tileMax.u.tPre.value = this.rPre.texture; P.tileMax.render(r, P.rTile); P.neighMax.u.tT.value = P.rTile.texture; P.neighMax.render(r, P.rNeigh); const m = P.mblur.u; m.tCol.value = src; m.tPre.value = this.rPre.texture; m.tDepth.value = this.depth; m.tN.value = P.rNeigh.texture; m.uShutter.value = S.motionBlur * Math.min(2, (1 / 60) / Math.max(dt, 1 / 240)) * 1.15; P.mblur.render(r, P.rMB); src = P.rMB.texture; });
+    if (S.motionBlur > 0 && this.quality.mb !== false) this._t('blur', () => { P.tileMax.u.tPre.value = this.rPre.texture; P.tileMax.render(r, P.rTile); P.neighMax.u.tT.value = P.rTile.texture; P.neighMax.render(r, P.rNeigh); const m = P.mblur.u; m.tCol.value = src; m.tPre.value = this.rPre.texture; m.tDepth.value = this.depth; m.tN.value = P.rNeigh.texture; m.uShutter.value = S.motionBlur * Math.min(2, (1 / 60) / Math.max(dt, 1 / 240)) * 1.15; P.mblur.render(r, P.rMB); src = P.rMB.texture; });
     if (this.late) this._t('late', () => { src = this.late.render(r, camera, src); }); // rain, dust and flames of world/fx/late.js, drawn sharp over the finished picture
     this._t('bloom', () => {
-      let s = src, w = this.W, h = this.H; P.mips.forEach((m, i) => { P.down.u.tS.value = s; P.down.u.uPx.value.set(1 / w, 1 / h); P.down.u.uFirst.value = i ? 0 : 1; P.down.render(r, m.a); s = m.a.texture; w = m.a.width; h = m.a.height; });
-      let b = P.mips[P.mips.length - 1].a; for (let i = P.mips.length - 2; i >= 0; i--) { const m = P.mips[i]; P.up.u.tS.value = b.texture; P.up.u.tB.value = m.a.texture; P.up.u.uPx.value.set(1 / b.width, 1 / b.height); P.up.render(r, m.b); b = m.b; }
-      const e = P.expo.u; e.tS.value = P.mips[Math.min(3, P.mips.length - 1)].a.texture; e.tPrev.value = P.exp[1 - P.ei].texture; e.uRate.value = P.reset ? 1 : 1 - Math.exp(-dt * 1.6); P.expo.render(r, P.exp[P.ei]);
-      const f = P.final.u; f.tCol.value = src; f.tBloom.value = b.texture; f.tExpo.value = P.exp[P.ei].texture; f.uBloom.value = S.bloom; f.uExposure.value = S.exposure * (this.sky.preset?.exposure ?? 1); f.uAuto.value = S.autoExposure; f.uGrain.value = S.grain; f.uVig.value = S.vignette; f.uSharp.value = S.sharpen; f.uSat.value = S.saturation; f.uCon.value = S.contrast; P.final.render(r, null); P.ei = 1 - P.ei; });
+      let s = src, w = this.W, h = this.H; const mips = S.bloom > 0 ? P.mips : P.mips.slice(0, 3);
+      mips.forEach((m, i) => { P.down.u.tS.value = s; P.down.u.uPx.value.set(1 / w, 1 / h); P.down.u.uFirst.value = i ? 0 : 1; P.down.render(r, m.a); s = m.a.texture; w = m.a.width; h = m.a.height; });
+      let b = P.mips[P.mips.length - 1].a; if (S.bloom > 0) { for (let i = P.mips.length - 2; i >= 0; i--) { const m = P.mips[i]; P.up.u.tS.value = b.texture; P.up.u.tB.value = m.a.texture; P.up.u.uPx.value.set(1 / b.width, 1 / b.height); P.up.render(r, m.b); b = m.b; } }
+      const e = P.expo.u; e.tS.value = mips[mips.length - 1].a.texture; e.tPrev.value = P.exp[1 - P.ei].texture; e.uRate.value = P.reset ? 1 : 1 - Math.exp(-dt * 1.6); P.expo.render(r, P.exp[P.ei]);
+      const f = P.final.u; f.tCol.value = src; f.tBloom.value = S.bloom > 0 ? b.texture : P.black; f.tExpo.value = P.exp[P.ei].texture; f.uBloom.value = S.bloom; f.uExposure.value = S.exposure * (this.sky.preset?.exposure ?? 1); f.uAuto.value = S.autoExposure; f.uGrain.value = S.grain; f.uVig.value = S.vignette; f.uSharp.value = S.sharpen; f.uSat.value = S.saturation; f.uCon.value = S.contrast; P.final.render(r, null); P.ei = 1 - P.ei; });
     P.reset = false;
     for (const m of this.meshes) if (m.userData.prevMatrix) m.userData.prevMatrix.copy(m.matrixWorld);
   }
