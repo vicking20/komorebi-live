@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { G } from '../../core/globals.js';
 import { applyMaterial } from '../../core/material.js';
+import { simplify } from '../../core/decimate.js';
 import { LAYER } from '../../core/layers.js';
 import { createCarMaterials } from './materials.js';
 import { createDriverRig } from './fittings/rig.js';
@@ -62,8 +63,9 @@ export function createCar(engine, set) {
         w.angle = a; w.was.copy(w.hub.matrixWorld);
       }
     },
-    setDetail() {
-      for (const h of heavy) h.mesh.geometry = h.full;
+    setDetail(level) {
+      const light = level === 'minimal' || level === 'low';
+      for (const h of heavy) { if (light) { h.low ||= simplify(h.full, 0.04, 0.985); h.mesh.geometry = h.low; } else h.mesh.geometry = h.full; }
     },
     setPaint({ srgb, flake, metal }) { u.uPaint.value.set(srgb).multiplyScalar(0.8); u.uFlake.value.set(flake); u.uPaintMetal.value = metal; },
     setRim(srgb) { u.uRim.value.set(srgb); },
