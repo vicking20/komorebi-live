@@ -59,32 +59,64 @@ function family(kinds) {
 /** Where a level of detail ends at a higher setting. The gain is full for what stands near; from 45 m on it fades, because triangles smaller than a pixel only cost time. Never below what High gives. */
 const reach = (d, k) => { const w = d * k; return k <= 1.5 || w < 45 ? w : Math.max(d * 1.5, 45 + (w - 45) * 0.35); };
 export class Scatter {
-  constructor(engine) { this.engine = engine; this.pools = Array.from({ length: 5 }, () => new Pool()); /* picture, three cascades, reflection */ this.horizon = new Horizon(); this.species = []; this.planes = new Float64Array(24); this.frustum = new THREE.Frustum(); this.m4 = new THREE.Matrix4(); this.stats = { instances: 0, tris: 0 }; }
+  constructor(engine) { this.engine = engine; this.pools = Array.from({ length: 5 }, () => new Pool()); /* picture, three cascades, reflection */ this.horizon = new Horizon(); this.species = []; this.planes = new Float64Array(24); this.frustum = new THREE.Frustum(); this.m4 = new THREE.Matrix4(); this.stats = { instances: 0, tris: 0 }; this.originX = 0; this.originZ = 0; }
   /**
    * add({ name, instances: Float32Array of 8 per instance (x,y,z,scale, yaw,leanX,leanZ,seed), radius, height (bounds at scale 1),
    *   lods: [{ parts: [{ geometry, material(set) }], dist }],  // dist = end of the LOD range in metres, last one = draw distance
    *   fade: 0.12 (relative width of the cross fade), shadow: { lods: [1,2,2] } (LOD per cascade, null skips it) | null, probe: { lod: 2, dist: 60 } | null,
    *   cap: [per LOD capacity], lodScale: true (range follows the quality setting), grove: true (only drawn at levels with extra undergrowth) })
    */
-  add(o) {
-    if (this.stock) { this.stock.push(o); return null; }
-    const src = o.instances, n = src.length / 8, kinds = o.kinds || [o], K = kinds.length, sp = { fade: 0.14, lodScale: true, ...o, n, K }, cells = new Map(), blocks = new Map(), kindOf = i => (K > 1 ? Math.floor(src[i * 8 + 7]) : 0);
-    for (let i = 0; i < n; i++) { const cx = clamp(Math.floor((src[i * 8] + HALF) / CELL), 0, GRID - 1), cz = clamp(Math.floor((src[i * 8 + 2] + HALF) / CELL), 0, GRID - 1), k = cz * GRID + cx; let c = cells.get(k); if (!c) cells.set(k, c = Array.from({ length: K }, () => [])); c[kindOf(i)].push(i); }
-    const sorted = sp.data = new Float32Array(n * 8), many = new Array(K).fill(0); let at = 0; sp.cells = [];
+  /** Fills the cell index of a species from instances in src. Instances outside the moving ±1024 m grid are dropped, not clamped. */
+  _index(sp, src, sorted) {
+    const { K } = sp, n = Math.min(src.length / 8, sorted.length / 8), cells = new Map(), blocks = new Map(), kindOf = i => (K > 1 ? Math.floor(src[i * 8 + 7]) : 0), ox = this.originX, oz = this.originZ;
+    const loX = ox - HALF - CELL, hiX = ox + HALF + CELL, loZ = oz - HALF - CELL, hiZ = oz + HALF + CELL;
+    for (let i = 0; i < n; i++) {
+      const x = src[i * 8], z = src[i * 8 + 2]; if (x < loX || x > hiX || z < loZ || z > hiZ) continue;
+      const cx = clamp(Math.floor((x - ox + HALF) / CELL), 0, GRID - 1), cz = clamp(Math.floor((z - oz + HALF) / CELL), 0, GRID - 1), k = cz * GRID + cx;
+      let c = cells.get(k); if (!c) cells.set(k, c = Array.from({ length: K }, () => [])); c[kindOf(i)].push(i);
+    }
+    const many = new Array(K).fill(0); let at = 0; sp.cells = [];
     for (const [k, sets] of cells) {
       const from = [at]; let y0 = 1e9, y1 = -1e9, ms = 0; sets.forEach((idx, j) => { for (const i of idx) { sorted.set(src.subarray(i * 8, i * 8 + 8), at * 8); y0 = Math.min(y0, src[i * 8 + 1]); y1 = Math.max(y1, src[i * 8 + 1]); ms = Math.max(ms, src[i * 8 + 3]); at++; } many[j] += idx.length; from.push(at); });
-      const gx = k % GRID, gz = Math.floor(k / GRID), h = o.height * ms, c = { from, x: (gx + 0.5) * CELL - HALF, z: (gz + 0.5) * CELL - HALF, y: (y0 + y1 + h) / 2, top: y1 + h, w: CELL * 0.7072 + o.radius * ms, r: Math.hypot(CELL * 0.7072 + o.radius * ms, (y1 - y0 + h) / 2) }; sp.cells.push(c);
+      const gx = k % GRID, gz = Math.floor(k / GRID), h = sp.height * ms, c = { from, x: (gx + 0.5) * CELL - HALF + ox, z: (gz + 0.5) * CELL - HALF + oz, y: (y0 + y1 + h) / 2, top: y1 + h, w: CELL * 0.7072 + sp.radius * ms, r: Math.hypot(CELL * 0.7072 + sp.radius * ms, (y1 - y0 + h) / 2) }; sp.cells.push(c);
       const key = Math.floor(gz / BLOCK) * GRID + Math.floor(gx / BLOCK); if (!blocks.has(key)) blocks.set(key, []); blocks.get(key).push(c);
     }
     for (const list of blocks.values()) { const b = { x: 0, y: 0, z: 0, r: 0, w: 0, top: -1e9 }; for (const c of list) { b.x += c.x / list.length; b.y += c.y / list.length; b.z += c.z / list.length; c.block = b; } for (const c of list) { b.r = Math.max(b.r, Math.hypot(c.x - b.x, c.y - b.y, c.z - b.z) + c.r); b.w = Math.max(b.w, Math.hypot(c.x - b.x, c.z - b.z) + c.w); b.top = Math.max(b.top, c.top); } }
     sp.cells.sort((a, b) => a.block.z - b.block.z || a.block.x - b.block.x);
+    return { many, at };
+  }
+  /** Replaces the instances of an existing species without rebuilding its meshes. */
+  reload(sp, src) {
+    const count = src.length / 8;
+    if (count > (sp.cap ?? sp.n)) {
+      sp.cap = Math.ceil(count * 1.15) + 64;
+      const data = new Float32Array(sp.cap * 8); if (sp.data) data.set(sp.data.subarray(0, sp.n * 8)); sp.data = data;
+    }
+    const { many, at } = this._index(sp, src, sp.data);
+    sp.n = at;
+    let j = 0; for (const L of sp.lists) { const k = j++ % sp.K; L.most = Math.min(sp.cap, many[k]); if (L.cap < many[k]) L._room(Math.min(sp.cap, many[k])); }
+    sp.around = null;
+  }
+  /** Reindexes every species around a new window centre (instances stay in world coordinates). */
+  setOrigin(ox, oz) {
+    if (ox === this.originX && oz === this.originZ) return;
+    this.originX = ox; this.originZ = oz;
+    for (const sp of this.species) {
+      const { at } = this._index(sp, sp.data, sp.data); sp.n = at; sp.around = null;
+    }
+  }
+  add(o) {
+    if (this.stock) { this.stock.push(o); return null; }
+    const src = o.instances, n = src.length / 8, kinds = o.kinds || [o], K = kinds.length, sp = { fade: 0.14, lodScale: true, ...o, kinds, n, cap: n, K };
+    sp.data = new Float32Array(n * 8);
+    const { many, at } = this._index(sp, src, sp.data); sp.n = at;
     const size = (cap, k) => Math.min(many[k], cap ?? many[k]), scene = this.engine.scene; let from = 0; sp.lists = [];
     sp.levels = o.lods.map((l, li) => {
       const to = l.dist, f = sp.fade, range = new THREE.Vector4(li ? from * (1 - f) : -2, li ? from : -1, to * (1 - f), to), sets = l.parts.map(p => p.material.withLod(range)); from = to;
-      const lists = kinds.map((kind, k) => { const L = new List(size(kind.cap?.[li], k), many[k]); if (many[k]) kind.lods[li].parts.forEach((p, j) => { const set = sets[j], m = L.mesh(p.geometry, set.main, set.deferred ? LAYER.PRE : LAYER.MAIN); m.userData = { mats: set, scatter: true }; m.name = `${kind.name}:${li}`; m.renderOrder = 1 + li; /* near before far: what is hidden costs nothing */ if (!set.deferred) this.engine.meshes.push(m); scene.add(m); }); sp.lists.push(L); return L; });
+      const lists = kinds.map((kind, k) => { const L = new List(size(kind.cap?.[li], k), sp.n); if (many[k]) kind.lods[li].parts.forEach((p, j) => { const set = sets[j], m = L.mesh(p.geometry, set.main, set.deferred ? LAYER.PRE : LAYER.MAIN); m.userData = { mats: set, scatter: true }; m.name = `${kind.name}:${li}`; m.renderOrder = 1 + li; /* near before far: what is hidden costs nothing */ if (!set.deferred) this.engine.meshes.push(m); scene.add(m); }); sp.lists.push(L); return L; });
       return { range, base: range.clone(), lists };
     });
-    const other = (li, cap, pick, layer) => { const l = Math.min(li, o.lods.length - 1), sets = o.lods[l].parts.map(p => p.material[pick]); return kinds.map((kind, k) => { const L = new List(size(cap, k), many[k]); if (many[k]) kind.lods[l].parts.forEach((p, j) => { if (sets[j]) scene.add(L.mesh(p.geometry, sets[j], layer)); }); return L; }); };
+    const other = (li, cap, pick, layer) => { const l = Math.min(li, o.lods.length - 1), sets = o.lods[l].parts.map(p => p.material[pick]); return kinds.map((kind, k) => { const L = new List(size(cap, k), sp.n); if (many[k]) kind.lods[l].parts.forEach((p, j) => { if (sets[j]) scene.add(L.mesh(p.geometry, sets[j], layer)); }); return L; }); };
     if (o.shadow) sp.shadows = (o.shadow.lods || [1, 2, 2]).map((li, c) => (li === null ? null : { c, lists: other(li, o.shadow.cap, 'shadow', LAYER.SHADOW0 + c) })).filter(Boolean);
     if (o.probe) sp.mirror = other(o.probe.lod, o.probe.cap, 'probe', LAYER.PROBE);
     this.species.push(sp); return sp;
@@ -112,7 +144,9 @@ export class Scatter {
   update(camera) {
     List.wide = this.engine.quality.lod > 1.5; this._look(camera); this.horizon.update(camera, this.engine.ground); const e = camera.matrixWorld.elements, cx = e[12], cy = e[13], cz = e[14], q = this.engine.quality.lod; let inst = 0, tris = 0;
     for (const sp of this.species) {
-      if (sp.grove && (sp.hold || !this.engine.quality.grove)) { if (!sp.idle) { sp.idle = true; for (const L of sp.lists) { L.begin(); L.end(); } for (const s of sp.shadows || []) for (const L of s.lists) { L.begin(); L.end(); } } continue; } sp.idle = false;
+      let farAway = false;
+      if (sp.bounds) { const dx = Math.max(sp.bounds[0] - cx, 0, cx - sp.bounds[2]), dz = Math.max(sp.bounds[1] - cz, 0, cz - sp.bounds[3]), lim = (sp.levels[sp.levels.length - 1].base.w * 1.5 + 160); farAway = dx * dx + dz * dz > lim * lim; }
+      if (farAway || (sp.grove && (sp.hold || !this.engine.quality.grove))) { if (!sp.idle) { sp.idle = true; for (const L of sp.lists) { L.begin(); L.end(); } for (const s of sp.shadows || []) for (const L of s.lists) { L.begin(); L.end(); } } continue; } sp.idle = false;
       const k = sp.lodScale ? q : 1, kd = sp.lodScale ? (this.engine.quality.detail ?? k) : 1, V = sp.levels, data = sp.data, K = sp.K; for (const l of V) { const B = l.base, last = l === V[V.length - 1], e = Math.min(k, 1.5), d = last ? k : kd; l.range.copy(B); if (B.x >= 0) { l.range.x = reach(B.x, d); l.range.y = reach(B.y, d); } l.range.z = Math.max(l.range.y, last ? B.z * e : reach(B.z, d)); l.range.w = Math.max(l.range.z + 1, last ? B.w * e : reach(B.w, d)); } /* low tiers keep the far silhouettes and tighten the detailed LODs */ for (const L of sp.lists) L.begin();
       const share = sp.grove ? this.engine.quality.grove : 1, half = sp.height / 2, ball = Math.hypot(sp.radius, half); // a level can ask for a part of the extra undergrowth only
       const maxD = V[V.length - 1].range.w, lim = (maxD + REACH) ** 2;

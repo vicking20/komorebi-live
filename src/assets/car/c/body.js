@@ -3,6 +3,7 @@ import { CAR } from '../spec.js';
 import { add, clamp, cross, cubic, curve3, dot, mix, step, sub, unit } from './spline.js';
 import { ArchTrim, Bag, EDGE, Patch, drawn, frame, project } from './mesh.js';
 import { fascia, mainSkin } from './skin.js';
+import { STYLES } from '../styles.js';
 
 const range = (a, b, n) => Array.from({ length: n + 1 }, (_, i) => a + (b - a) * i / n);
 const BIT = { archF: 16, archR: 32, shellF: 64, shellR: 128, cockpit: 256, lamp: 512, outlet: 1024, bonnet: 2048, door: 4096, deck: 8192, mouth: 16384 };
@@ -22,8 +23,8 @@ function sweep(bag, mat, trim, section, { from = 0, to = trim.pts.length - 1, mi
 }
 
 /** The whole body as a Bag of triangles. Baked into body.bin by tools/bake-car-c.mjs. */
-export function designBody() {
-  const bag = new Bag(), S = mainSkin();
+export function designBody(style = STYLES.c) {
+  const bag = new Bag(), S = mainSkin(style);
   const archF = new ArchTrim(CAR.zFront, CAR.wheelRadiusFront, CAR.archRadiusFront), archR = new ArchTrim(CAR.zRear, CAR.wheelRadiusRear, CAR.archRadiusRear);
   // Trim curves in skin parameters: [girth, distance from the nose]
   const shellF = drawn(S, [[0, 0], [.2, 0], [.4, 0], [.57, 0], [.72, .006], [.86, .046], [.97, .12], [1.045, .23], [1.10, .38], [1.16, .60], [1.175, .74]], 90, { hint: [0, 1, 0], margin: 9, zone: p => p[2] > CAR.zFront });

@@ -39,6 +39,8 @@ export const CARS = [
   { id: 'hayate', name: 'Hayate V12', specs: [['Power', '740 hp'], ['Torque', '672 Nm'], ['Weight', '1,460 kg']] },
   { id: 'kaze', name: 'Kaze R8', specs: [['Power', '610 hp'], ['Torque', '560 Nm'], ['Weight', '1,380 kg']] },
   { id: 'akari', name: 'Akari GT', specs: [['Power', '680 hp'], ['Torque', '620 Nm'], ['Weight', '1,420 kg']] },
+  { id: 'hikari', name: 'Hikari S', specs: [['Power', '610 hp'], ['Torque', '615 Nm'], ['Weight', '1,290 kg']] },
+  { id: 'momiji', name: 'Momiji R', specs: [['Power', '650 hp'], ['Torque', '630 Nm'], ['Weight', '1,520 kg']] },
 ];
 /** Car card in the garage. The numbers match src/game/vehicle/params.js. */
 export const MODEL = CARS[0];

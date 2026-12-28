@@ -12,10 +12,10 @@ export function buildGround(layout, uploaded = null, cell = layout.size / (layou
 }
 
 /** Bilinear height from the grid that is on the GPU, so placed things sit exactly on the drawn surface. */
-export function groundSampler({ data, n, x0, z0, size }) {
-  const inv = (n - 1) / size;
+export function groundSampler(g) {
+  const { data, n, size } = g, inv = (n - 1) / size;
   return (x, z) => {
-    const gx = Math.min(n - 1.001, Math.max(0, (x - x0) * inv)), gz = Math.min(n - 1.001, Math.max(0, (z - z0) * inv)), i = gx | 0, j = gz | 0, fx = gx - i, fz = gz - j, k = j * n + i;
+    const gx = Math.min(n - 1.001, Math.max(0, (x - g.x0) * inv)), gz = Math.min(n - 1.001, Math.max(0, (z - g.z0) * inv)), i = gx | 0, j = gz | 0, fx = gx - i, fz = gz - j, k = j * n + i;
     return (data[k] * (1 - fx) + data[k + 1] * fx) * (1 - fz) + (data[k + n] * (1 - fx) + data[k + n + 1] * fx) * fz;
   };
 }

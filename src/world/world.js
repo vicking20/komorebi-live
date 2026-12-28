@@ -8,6 +8,7 @@ import { createGates } from './gates.js';
 import { createCascade } from './cascade.js';
 import { createWater } from './water.js';
 import { loadBaked } from './baked.js';
+import { createStream, registerOuterVariants, captureCoreInstances } from './stream.js';
 
 /** The middle of the lane closest to a place, looking along the lane in the direction closest to `heading`. */
 function onLane(layout, x, z, heading) { const n = layout.nearestRoad(x, z), r = n.road, h = Math.atan2(r.tx[n.index], r.tz[n.index]); return { x: r.x[n.index], z: r.z[n.index], heading: Math.cos(h - heading) >= 0 ? h : h + Math.PI }; }
@@ -54,9 +55,10 @@ export async function createWorld(engine, progress = () => {}) {
   await step(0.04, 'Hills and lanes');
   const layout = createLayout(7, await loadBaked());
   await step(0.16, 'Ground');
-  engine.setGround({ data: layout.height, n: layout.heightSize, x0: -layout.half, z0: -layout.half, size: layout.size });
+  engine.setGround({ data: new Float32Array(layout.height), n: layout.heightSize, x0: -layout.half, z0: -layout.half, size: layout.size });
   engine.setLanes(...laneEdges(layout.masks));
   const terrain = createTerrain(engine, layout, await prepareTerrain(engine, k => progress(0.16 + 0.18 * k, 'Ground')));
+  engine.ground = terrain.ground;
   await step(0.34, 'Cedars and bamboo'); const con = buildConifers(engine);
   await step(0.50, 'Maples and oaks'); const bro = buildBroadleaf(engine);
   await step(0.64, 'Ferns and grasses'); const pl = buildPlants(engine);
@@ -65,6 +67,7 @@ export async function createWorld(engine, progress = () => {}) {
   const species = { cedar: con.cedar, bamboo: con.bamboo, maple: bro.maple, broadleaf: bro.broadleaf, beech: bro.beech, sapling: bro.sapling }, crowns = [], S = 65535;
   const add = (name, variants, arrays) => variants.forEach((v, k) => { if (arrays[k].length) engine.scatter.add({ name: `${name}${k}`, ...v, instances: arrays[k] }); });
   const T = layout.trees; engine.scatter.collect();
+  const variantCount = registerOuterVariants(engine.scatter, { con, bro, pl, rocks }).length;
   for (const [si, name] of SPECIES.entries()) {
     const vs = species[name]; if (!vs?.length) continue; const spec = TREE_SPECS[name]; let nth = 0;
     const arrays = spread(T, T.count, vs, i => {
@@ -83,6 +86,7 @@ export async function createWorld(engine, progress = () => {}) {
   fam('shrub', layout.shrubs, (k, i) => (k !== 'wall' ? shrub[k] : i % 6 === 0 ? shrub.wall : i % 2 ? shrub.aoki : null)); fam('fern', layout.ferns, k => fern[k]); fam('grass', layout.grass, k => blade[k]); fam('herb', forestFloor(layout), k => (k === 'moss' ? pl.moss : k === 'ivy' ? pl.ivy : pl.herb));
   fam('rock', layout.rocks, k => (k === 'boulder' ? rocks.boulder : k === 'pebble' ? rocks.pebbleGroup : rocks.rock)); const kinds = list => Object.groupBy(list, v => v.kind), stump = kinds(rocks.stump), root = kinds(rocks.root), branch = kinds(rocks.branch);
   fam('log', layout.logs, () => rocks.log); fam('stump', layout.stumps, k => stump[k]); fam('root', layout.roots, k => root[k]); fam('branch', layout.branches, k => branch[k]); engine.scatter.settle();
+  captureCoreInstances(engine.scatter);
   // Extra undergrowth of the two highest levels, planted when a level first asks for it. While the game runs this happens in small bites, and nothing shows before its shaders are ready.
   const thicken = async (q, live = true) => {
     if (!q.grove || thicken.done) return; thicken.done = engine.planting = true; const plan = await grove(layout, terrain, pl), S = engine.scatter, from = S.species.length;
@@ -93,19 +97,20 @@ export async function createWorld(engine, progress = () => {}) {
   props.place(layout.props, layout); createWater(engine, layout); createCascade(engine, layout, rocks.boulder);
   const gates = createGates(engine, layout), C = layout.creek, brook = { near: 0, x: 0, z: 0 };
   await step(0.93, 'Light between the leaves'); engine.bakeVisibility(new Float32Array(crowns));
+  const crownData = new Float32Array(crowns), stream = createStream(engine, layout, terrain, { con, bro, pl, rocks }, crownData, variantCount);
 
   // where the car waits in the menu: on the start lane, looking at the junction with the notice board
   const home = { x: 2.2, z: 40, heading: Math.PI }, world = {
-    layout, terrain, props, gates, home, freeStart: onLane(layout, 5, 92, Math.PI),
+    layout: stream.proxy, stream, terrain, props, gates, home, freeStart: onLane(layout, 5, 92, Math.PI),
     medals: Object.fromEntries(layout.routes.map(r => [r.id, medals(r)])),
-    update(camera, dt, t) { terrain.update(camera, dt); props.update?.(dt, { time: t, camera }); },
+    update(camera, dt, t) { stream.update(camera.position.x, camera.position.z); terrain.update(camera, dt); props.update?.(dt, { time: t, camera }); },
     setNight(v) { props.setNight?.(v); },
     /** fraction of the way from a to b that is free of ground and trunks */
-    collideCamera: (() => { const o = {}; return (a, b) => { const n = 5; for (let i = 2; i <= n; i++) { const k = i / n, x = a.x + (b.x - a.x) * k, z = a.z + (b.z - a.z) * k, h = layout.collide(x, z, 0.16, o); if (h && h.depth > 0 && layout.terrainAt(x, z) + 5 > a.y) return Math.max(0.42, k - 0.24); } return 1; }; })(),
+    collideCamera: (() => { const o = {}; return (a, b) => { const n = 5; for (let i = 2; i <= n; i++) { const k = i / n, x = a.x + (b.x - a.x) * k, z = a.z + (b.z - a.z) * k, h = stream.proxy.collide(x, z, 0.16, o); if (h && h.depth > 0 && terrain.heightAt(x, z) + 5 > a.y) return Math.max(0.42, k - 0.24); } return 1; }; })(),
     /** Closeness of the creek 0..1 and where it is, for the sound. */
-    creekNear(x, z) { let b = 1e9, k = 0; for (let i = 0; i < C.n; i += 4) { const d = (C.x[i] - x) ** 2 + (C.z[i] - z) ** 2; if (d < b) { b = d; k = i; } } brook.near = Math.max(0, 1 - Math.sqrt(b) / 46) ** 2; brook.x = C.x[k]; brook.z = C.z[k]; if (C.fall) { const f = Math.max(0, 1 - Math.hypot(C.fall.x - x, C.fall.z - z) / 85) ** 1.4; if (f > brook.near * 0.5) { brook.near = Math.max(f, brook.near); brook.x = C.fall.x; brook.z = C.fall.z; } } return brook; }, // the waterfall carries farther than the creek
-    forestAt: (x, z) => { const zn = layout.zoneAt(x, z); return zn === 'clearing' || zn?.name === 'clearing' ? 0.3 : 0.85; },
-    placeName: (x, z) => { const r = layout.nearestRoad(x, z); return r && (r.dist ?? r.edge ?? 0) < 12 ? r.road?.name?.replace(/^Gabelung.*/, 'Old Fork') : null; },
+    creekNear(x, z) { if (Math.abs(x) > 1200 || Math.abs(z) > 1200) { brook.near = 0; return brook; } let b = 1e9, k = 0; for (let i = 0; i < C.n; i += 4) { const d = (C.x[i] - x) ** 2 + (C.z[i] - z) ** 2; if (d < b) { b = d; k = i; } } brook.near = Math.max(0, 1 - Math.sqrt(b) / 46) ** 2; brook.x = C.x[k]; brook.z = C.z[k]; if (C.fall) { const f = Math.max(0, 1 - Math.hypot(C.fall.x - x, C.fall.z - z) / 85) ** 1.4; if (f > brook.near * 0.5) { brook.near = Math.max(f, brook.near); brook.x = C.fall.x; brook.z = C.fall.z; } } return brook; }, // the waterfall carries farther than the creek
+    forestAt: (x, z) => { const zn = stream.proxy.zoneAt(x, z); return zn === 'clearing' || zn?.name === 'clearing' ? 0.3 : 0.85; },
+    placeName: (x, z) => { const r = stream.proxy.nearestRoad(x, z); return r && (r.dist ?? r.edge ?? 0) < 12 ? r.road?.name?.replace(/^Gabelung.*/, 'Old Fork') : null; },
   };
   return world;
 }

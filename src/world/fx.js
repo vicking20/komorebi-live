@@ -67,6 +67,7 @@ export function createFx(engine, layout, { pipes = PIPES } = {}) {
   }
 
   const fx = {
+    map,
     update(dt, camera, s) {
       const now = engine.time + dt; // the time the coming picture will show
       camera.updateMatrixWorld(); pos.setFromMatrixPosition(camera.matrixWorld); late.update(camera, pos, dt);

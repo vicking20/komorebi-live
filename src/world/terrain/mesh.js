@@ -32,7 +32,11 @@ export class TerrainTree {
   constructor(ground, { range = 44, morph = 0.78, cap = 1200 } = {}) {
     this.ground = ground; this.range = this.baseRange = range; this.cap = cap; this.geometry = patchGeometry(cap); this.uMorph = { value: new THREE.Vector4(range, morph, 0, 0) };
     this.frustum = new THREE.Frustum(); this.m4 = new THREE.Matrix4(); this.box = new THREE.Box3(); this.stats = { patches: 0, tris: 0, perLevel: new Array(LEVELS).fill(0) };
-    // Height bounds per patch: level 0 from the grid, every other level from its four children.
+    this.rebuild(ground);
+  }
+  /** Height bounds per patch: level 0 from the grid, every other level from its four children. Called again when the ground window moves. */
+  rebuild(ground) {
+    this.ground = ground;
     const side = Math.round(ground.size / (QUADS * CELL)), n = ground.n, sub = (n - 1) / side; this.bounds = [];
     let s = side, lo = new Float32Array(s * s), hi = new Float32Array(s * s);
     for (let j = 0; j < s; j++) for (let i = 0; i < s; i++) { let a = 1e9, b = -1e9; for (let y = 0; y <= sub; y++) { const row = Math.round(j * sub + y) * n; for (let x = 0; x <= sub; x++) { const v = ground.data[row + Math.round(i * sub + x)]; if (v < a) a = v; if (v > b) b = v; } } lo[j * s + i] = a; hi[j * s + i] = b; }

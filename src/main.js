@@ -25,6 +25,11 @@ async function boot() {
   step(0.88, 'The car'); await new Promise(r => setTimeout(r, 0));
   const garage0 = { paint: 'indigo', rim: 'bronze', car: 'hayate', ...(store.get('garage') || {}) };
   const set = buildCarSet(garage0.car), car = createCar(engine, set), ghostCar = createGhost(engine, set), audio = createAudio(), fx = createFx(engine, world.layout); fx.setCar(car.root);
+  {
+    const m = world.terrain.uniforms.uMaskTex.value.image.data, B = 2048 * 2048 * 4;
+    fx.map.refresh({ x0: -1024, z0: -1024, size: 2048, roadmap: m.subarray(0, B), groundmap: m.subarray(B), extra: world.terrain.uniforms.uExtraTex.value.image.data, height: world.terrain.ground.data });
+    world.stream.setMapRefresh(fx.map.refresh);
+  }
   const onLevel = engine.onLevel; engine.onLevel = q => { onLevel?.(q); window.__car?.setDetail(q.name); }; car.setDetail(engine.quality.name);
   const L = world.layout, found = new Set(store.get('lanterns') || []);
   ui.setMap({ size: L.size, roads: L.roads.map(r => ({ id: r.id, width: 6, closed: false, points: Array.from({ length: Math.ceil(r.n / 4) + 1 }, (_, i) => { const k = Math.min(r.n - 1, i * 4); return [r.x[k], r.z[k]]; }) })),

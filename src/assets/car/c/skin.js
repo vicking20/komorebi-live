@@ -1,5 +1,6 @@
 // The body surfaces. Feature curves run along the car (columns), sections across it (rows). Metres, car space, left half.
 import { Sheet, cubic, smax, step } from './spline.js';
+import { STYLES, deform } from '../styles.js';
 
 /** Parameter of every feature curve across the car, roughly the girth in metres from the centre line. */
 const ACROSS = [0, .20, .40, .57, .72, .86, 1.0, 1.13, 1.26, 1.39, 1.52, 1.61];
@@ -26,25 +27,25 @@ const SECTIONS = [
 const ridgeY = cubic([[-.30, 1.150], [-.62, 1.155], [-.95, 1.108], [-1.35, 1.012], [-1.75, .892], [-2.0, .81], [-2.3, .70]]);
 const ridgeX = cubic([[-.3, .385], [-.62, .39], [-1.2, .405], [-1.8, .43], [-2.3, .44]]);
 const ridgeR = cubic([[-.3, .72], [-.7, .70], [-1.3, .46], [-1.9, .14], [-2.3, .10]]);
-function hump(x, z, deck) {
+function hump(x, z, deck, s) {
   if (z > .05 || z < -2.25 || deck < .7) return deck;
-  const k = 2.4, r = ridgeR(z), d = Math.abs(x) - ridgeX(z), y = ridgeY(z) - 30 * Math.max(0, z + .42) ** 3 - Math.sqrt(k * k * d * d + r * r) + r - .5 * d * d;
-  return smax(deck, y, .080);
+  const q = z - s.humpShift, k = 2.4, r = ridgeR(q), d = Math.abs(x) - ridgeX(q), y = ridgeY(q) - 30 * Math.max(0, q + .42) ** 3 - Math.sqrt(k * k * d * d + r * r) + r - .5 * d * d;
+  return smax(deck, deck + (y - deck) * s.humpScale, .080);
 }
 
 /** Character line on the flank: swells softly from above and tucks in quickly below. Fades out on the door. */
 const lineY = cubic([[1.1, .592], [.6, .578], [.1, .580], [-.5, .606]]);
-function waistLine(y, z) {
+function waistLine(y, z, s) {
   if (z > 1.45 || z < -.75) return 0;
-  const s = lineY(z) - y, e = Math.sqrt(s * s + 16e-6), w = s < 0 ? .085 : .030, k = w * .5 + .5 * .0575 + (s < 0 ? .5 : -.5) * .0275 * Math.min(1, e / .01);
-  return .0095 * step(-.75, .05, z) * step(1.45, .60, z) * Math.exp(-(e - .004) / k);
+  const d = lineY(z) - y, e = Math.sqrt(d * d + 16e-6), w = d < 0 ? .085 : .030, k = w * .5 + .5 * .0575 + (d < 0 ? .5 : -.5) * .0275 * Math.min(1, e / .01);
+  return .0095 * s.waist * step(-.75, .05, z) * step(1.45, .60, z) * Math.exp(-(e - .004) / k);
 }
 
-export function mainSkin() {
+export function mainSkin(style = STYLES.c) {
   const points = [];
-  for (const [b, ...sec] of SECTIONS) sec.forEach((p, i) => points.push({ a: ACROSS[i], b, p }));
+  for (const [b, ...sec] of SECTIONS) sec.forEach((p, i) => { const a = ACROSS[i]; points.push({ a, b, p: deform(style, ...p) }); });
   const sheet = new Sheet({ a1: 1.62, na: 20, b0: -.06, b1: 4.74, nb: 30, points, fa: 1e-8, fb: 2e-6, fab: 2e-7 });
-  return { sign: 1, range: { a: 1.62, b0: -.06, b1: 4.74 }, point(a, b) { const p = sheet.point(a, b); a > .9 ? p[0] += waistLine(p[1], p[2]) : p[1] = hump(p[0], p[2], p[1]); return p; } };
+  return { sign: 1, range: { a: 1.62, b0: -.06, b1: 4.74 }, point(a, b) { const p = sheet.point(a, b); a > .9 ? p[0] += waistLine(p[1], p[2], style) : p[1] = hump(p[0], p[2], p[1], style); return p; } };
 }
 
 /** Body end below the shell line, a second sheet: runs from the centre around the corner and lands on the main skin at the wheel arch. */

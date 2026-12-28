@@ -41,7 +41,7 @@ export function createColliders() {
     },
 
     /** Deepest contact of a circle: out = { nx, nz, depth, type, index } or null. The normal points away from the obstacle. */
-    collide(x, z, r, out = {}) {
+    collide(x, z, r, out = {}, border = true) {
       let depth = 0, nx = 0, nz = 0, hit = -1, kind = 0;
       const a0 = clamp(Math.floor((x - r + HALF) / CELL), 0, CELLS - 1), a1 = clamp(Math.floor((x + r + HALF) / CELL), 0, CELLS - 1);
       const b0 = clamp(Math.floor((z - r + HALF) / CELL), 0, CELLS - 1), b1 = clamp(Math.floor((z + r + HALF) / CELL), 0, CELLS - 1);
@@ -69,9 +69,11 @@ export function createColliders() {
           }
         }
       }
-      const bx = Math.abs(x) + r - BORDER, bz = Math.abs(z) + r - BORDER;
-      if (bx > depth) { depth = bx; nx = -Math.sign(x); nz = 0; kind = type.border; hit = -1; }
-      if (bz > depth) { depth = bz; nx = 0; nz = -Math.sign(z); kind = type.border; hit = -1; }
+      if (border) {
+        const bx = Math.abs(x) + r - BORDER, bz = Math.abs(z) + r - BORDER;
+        if (bx > depth) { depth = bx; nx = -Math.sign(x); nz = 0; kind = type.border; hit = -1; }
+        if (bz > depth) { depth = bz; nx = 0; nz = -Math.sign(z); kind = type.border; hit = -1; }
+      }
       if (depth <= 0) return null;
       out.nx = nx; out.nz = nz; out.depth = depth; out.type = COLLIDER_TYPES[kind]; out.index = hit;
       return out;

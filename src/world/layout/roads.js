@@ -182,11 +182,14 @@ export function buildRoads(seed) {
  * visit(gridIndex, sampleIndex, fraction, lateral, distance, past). Lateral is positive on the left side, `past` is how far (in m)
  * the point lies beyond the last sample (positive) or before the first one (negative), 0 in between.
  */
-export function rasterBand(road, cell, size, origin, band, visit) {
-  const TILE = 8, tiles = WORLD / TILE, nearest = new Int32Array(tiles * tiles).fill(-1), dist = new Float32Array(tiles * tiles).fill(1e9);
+export function rasterBand(road, cell, size, origin, band, visit, bounds = null, scratch = null) {
+  const TILE = 8, x0 = bounds ? bounds.x0 : -HALF, z0 = bounds ? bounds.z0 : -HALF, tiles = Math.ceil(size * cell / TILE);
+  const zOrigin = bounds ? z0 + cell / 2 : origin;
+  const nearest = scratch ? scratch.nearest : new Int32Array(tiles * tiles).fill(-1), dist = scratch ? scratch.dist : new Float32Array(tiles * tiles).fill(1e9);
+  if (scratch) { nearest.fill(-1); dist.fill(1e9); }
   const reach = band + TILE;
   for (let i = 0; i < road.n; i += 2) {
-    const x = road.x[i] + HALF, z = road.z[i] + HALF;
+    const x = road.x[i] - x0, z = road.z[i] - z0;
     const i0 = Math.max(0, Math.floor((x - reach) / TILE)), i1 = Math.min(tiles - 1, Math.floor((x + reach) / TILE));
     const j0 = Math.max(0, Math.floor((z - reach) / TILE)), j1 = Math.min(tiles - 1, Math.floor((z + reach) / TILE));
     for (let j = j0; j <= j1; j++) for (let k = i0; k <= i1; k++) {
@@ -197,12 +200,12 @@ export function rasterBand(road, cell, size, origin, band, visit) {
   const { x: X, z: Z, tx: TX, tz: TZ, curvature: K, n, step } = road, last = n - 1, far = (band + TILE * 0.71) ** 2;
   for (let t = 0; t < nearest.length; t++) {
     if (nearest[t] < 0 || dist[t] > far) continue;
-    const wx = (t % tiles) * TILE - HALF, wz = Math.floor(t / tiles) * TILE - HALF;
+    const wx = (t % tiles) * TILE + x0, wz = Math.floor(t / tiles) * TILE + z0;
     const a0 = Math.max(0, Math.ceil((wx - origin) / cell)), a1 = Math.min(size - 1, Math.ceil((wx + TILE - origin) / cell) - 1);
-    const b0 = Math.max(0, Math.ceil((wz - origin) / cell)), b1 = Math.min(size - 1, Math.ceil((wz + TILE - origin) / cell) - 1);
+    const b0 = Math.max(0, Math.ceil((wz - zOrigin) / cell)), b1 = Math.min(size - 1, Math.ceil((wz + TILE - zOrigin) / cell) - 1);
     for (let b = b0; b <= b1; b++) {
       let i = nearest[t];
-      const pz = origin + b * cell;
+      const pz = zOrigin + b * cell;
       for (let a = a0; a <= a1; a++) {
         const px = origin + a * cell;
         let along = 0, lat = 0;

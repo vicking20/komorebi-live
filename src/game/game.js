@@ -8,10 +8,9 @@ import { createRace, ghostPose } from './race.js';
 import { createMulti } from './multi.js';
 import { createGhost } from '../assets/car/ghost.js';
 import { createCar } from '../assets/car/index.js';
-import { buildCarSet } from '../assets/car/build.js';
+import { buildCarSet, carSpec, carTune } from '../assets/car/build.js';
 import { createDrift } from './drift.js';
 import { store } from './store.js';
-import { CAR } from '../assets/car/spec.js';
 import { PAINTS, RIMS, CARS, medalFor } from '../ui/index.js';
 import { time, points } from '../ui/dom.js';
 import { t as tr } from '../ui/lang.js';
@@ -54,7 +53,7 @@ export function createGame({ engine, world, car: car0, ghostCar: ghost0, audio, 
       return out;
     },
   };
-  const vehicle = createVehicle({ spec: CAR, world: physWorld }), st = vehicle.state;
+  let vehicle = createVehicle({ spec: carSpec('hayate'), world: physWorld, tune: carTune('hayate') }), st = vehicle.state;
   const heading = () => { const [x, y, z, w] = st.quat; return Math.atan2(2 * (x * z + w * y), 1 - 2 * (x * x + y * y)); };
   const cams = createCameras({ heightAt: layout.heightAt, collideCamera: world.collideCamera });
   const g = { mode: 'menu', kind: null, screen: 'loading', paused: false, race: null, drift: createDrift(), countdown: null, cond: 'sun', lights: true, fade: 0, photo: null, time: 0, exposure: 1 };
@@ -298,9 +297,13 @@ export function createGame({ engine, world, car: car0, ghostCar: ghost0, audio, 
     else if (name === 'sound') audio.oneShot(p.name);
     else if (name === 'touch') { Object.assign(input.touch, p, { active: true }); }
   }
+  function applyAids() {
+    const help = { off: 0, none: 0, light: 0.75, strong: 1, full: 1 }[settings().steerHelp] ?? 0.75;
+    Object.assign(vehicle.aids, help ? { countersteer: help, stability: 0.5 + help * 0.5, traction: 1 } : { countersteer: 0.25, stability: 0.25, traction: 0.9 }); // "Off" keeps a rest of help, without any the car cannot be held with keys
+  }
   function applySettings() {
     const s = settings(); audio.setMix({ engine: s.volumeEngine / 100, world: s.volumeForest / 100, music: s.volumeMusic / 100, ui: 0.8 }); quality.apply(s); cams.distanceScale = { near: 0.88, mid: 1, far: 1.22 }[s.cameraDistance] ?? 1; g.shake = s.cameraShake / 50;
-    engine.post.userBlur = (s.motionBlur / 100) * 0.48; engine.post.settings.motionBlur = engine.quality.mb === false ? 0 : engine.post.userBlur; const help = { off: 0, none: 0, light: 0.75, strong: 1, full: 1 }[s.steerHelp] ?? 0.75; Object.assign(vehicle.aids, help ? { countersteer: help, stability: 0.5 + help * 0.5, traction: 1 } : { countersteer: 0.25, stability: 0.25, traction: 0.9 }); // "Off" keeps a rest of help, without any the car cannot be held with keys
+    engine.post.userBlur = (s.motionBlur / 100) * 0.48; engine.post.settings.motionBlur = engine.quality.mb === false ? 0 : engine.post.userBlur; applyAids();
   }
   function applyGarage(p) {
     const id = CARS.some(x => x.id === p.car) ? p.car : (carSet?.id || 'hayate');
@@ -318,8 +321,11 @@ export function createGame({ engine, world, car: car0, ghostCar: ghost0, audio, 
         r.car = createGhost(engine, carSet, color);
         r.car.move(r.target, layout, 1);
       }
+      vehicle = createVehicle({ spec: carSpec(id), world: physWorld, tune: carTune(id) }); st = vehicle.state;
+      hud.redline = carTune(id).engine.redline; hud.rpmMax = hud.redline + 500;
+      applyAids();
       if (typeof window !== 'undefined') { window.__car = car; window.__ghostCar = ghostCar; }
-      place(pos, st.speed);
+      place(pos, 0);
       g.lastCount = 4;
     }
     const a = PAINTS.find(x => x.id === p.paint) || PAINTS[0], r = RIMS.find(x => x.id === p.rim) || RIMS[0];
@@ -388,5 +394,5 @@ export function createGame({ engine, world, car: car0, ghostCar: ghost0, audio, 
   }
   document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
   onBridge();
-  return { frame, onAction, vehicle, cams, input, state: g, play, toMenu, setConditions, applySettings, applyGarage, place, found, multi };
+  return { frame, onAction, get vehicle() { return vehicle; }, cams, input, state: g, play, toMenu, setConditions, applySettings, applyGarage, place, found, multi };
 }

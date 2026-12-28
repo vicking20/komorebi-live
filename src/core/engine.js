@@ -73,6 +73,14 @@ export class Engine {
     const s = size / (n - 1); G.uGroundRect.value.set(x0 - s * 0.5, z0 - s * 0.5, size + s, size + s); // samples sit on texel centres
     G.uVisRect.value.set(x0, z0, size, size);
   }
+  /** Moves the ground window in place: the shared texture and its uniforms stay the same objects. */
+  moveGround(x0, z0) {
+    const g = this.ground, s = g.size / (g.n - 1); g.x0 = x0; g.z0 = z0;
+    G.uGroundTex.value.needsUpdate = true;
+    G.uGroundRect.value.set(x0 - s * 0.5, z0 - s * 0.5, g.size + s, g.size + s);
+    G.uVisRect.value.set(x0, z0, g.size, g.size);
+    this.shadows.force = true; this.post.reset = true;
+  }
   /** edge: Uint8Array n*n over the same square as the ground, metres to the lane edge = v / 255 * 32 - 8. Twigs of materials with laneClear stay above the lanes. */
   setLanes(edge, n) { const t = new THREE.DataTexture(edge, n, n, THREE.RedFormat); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; G.uLaneTex.value = t; }
   setWeather(p) { this.sky.apply(this.renderer, p); this.shadows.force = true; if (this.skyBaked) this.skyvis.bakeSun(this.renderer); this.probe.warm = 0; this.post.reset = true; }

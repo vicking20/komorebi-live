@@ -129,7 +129,7 @@ export const FORD = { road: 'bachweg', x: -112, z: 363.4, length: 13, y: 1.26 };
 // The way out of the world: a steep, broken slope all around. It starts about `from` m from the centre (closer in the south and
 // west, farther out in the north and east where lanes come near), climbs about `rise` m with a mean slope of `slope` and wanders.
 // The car stalls on anything steeper than 0.6.
-export const RIM = { from: 940, east: 10, south: -20, rise: 26, slope: 1.25, wander: 20 };
+export const RIM = { from: 4100, east: 10, south: -20, rise: 26, slope: 1.25, wander: 20 };
 
 // Room for mistakes: no trunk, stump or big stone closer than `room` m to the lane edge [road, x, z at the start, x, z at the end, room].
 export const RUNOFF = [['kammweg', -160, -382, -276, -382, 5]];

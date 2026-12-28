@@ -16,9 +16,38 @@ export function createWorldMap(layout) {
     const k = m.size / n, heightAt = layout.terrainAt || layout.heightAt, c = 256, low = heightAt ? hollows(heightAt, c, size / c, size / 2) : () => 0;
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
       const o = (j * n + i) * 4, q = (Math.floor((j + 0.5) * k) * m.size + Math.floor((i + 0.5) * k)) * 4;
-      d[o] = m.groundmap[q]; d[o + 1] = m.extra ? m.extra[o + 2] : 0; d[o + 2] = m.roadmap[q]; d[o + 3] = 255 * low((i + 0.5) * c / n - 0.5, (j + 0.5) * c / n - 0.5);
+      d[o] = m.groundmap[q]; d[o + 1] = m.extra ? m.extra[q + 2] : 0; d[o + 2] = m.roadmap[q]; d[o + 3] = 255 * low((i + 0.5) * c / n - 0.5, (j + 0.5) * c / n - 0.5);
     }
   } else for (let i = 0; i < d.length; i += 4) d[i] = 200;
   const t = new THREE.DataTexture(d, n, n); t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.needsUpdate = true;
-  return { texture: t, rect: new THREE.Vector4(-size / 2, -size / 2, size, size), dispose() { t.dispose(); } };
+  const rect = new THREE.Vector4(-size / 2, -size / 2, size, size);
+  return {
+    texture: t, rect, dispose() { t.dispose(); },
+    /** Refills the 2 m effect map from the current ground window. */
+    refresh({ x0, z0, size: S, roadmap, groundmap, extra, height }) {
+      const NS = S | 0, M = (NS + 1) | 0, k = NS / n;
+      rect.set(x0, z0, S, S);
+      for (let j = 0; j < n; j++) {
+        const mj = Math.min(NS - 1, Math.floor((j + 0.5) * k)), hj = mj * M;
+        for (let i = 0; i < n; i++) {
+          const mi = Math.min(NS - 1, Math.floor((i + 0.5) * k)), o = (j * n + i) * 4, q = (mj * NS + mi) * 4;
+          let hollow = 0;
+          if (height) {
+            const hc = height[hj + mi], step = S / NS, radius = Math.round(12 / step), far = Math.round(24 / step);
+            let sum = 0, cnt = 0;
+            for (let t = 0; t < 8; t++) {
+              const dx = Math.round(Math.cos(t * Math.PI / 4)), dz = Math.round(Math.sin(t * Math.PI / 4));
+              for (const r of [radius, far]) {
+                const x = Math.min(NS, Math.max(0, mi + dx * r)), z = Math.min(NS, Math.max(0, mj + dz * r));
+                sum += height[z * M + x]; cnt++;
+              }
+            }
+            const v = Math.min(1, Math.max(0, (sum / cnt - hc) / 1.6)); hollow = 255 * v * v * (3 - 2 * v);
+          }
+          d[o] = groundmap[q]; d[o + 1] = extra[q + 2]; d[o + 2] = roadmap[q]; d[o + 3] = hollow;
+        }
+      }
+      t.needsUpdate = true;
+    },
+  };
 }
