@@ -39,12 +39,14 @@ export function createGame({ engine, world, car: car0, ghostCar: ghost0, audio, 
       const c = layout.collide(x, z, r, out);
       let depth = c ? c.depth : 0, nx = c ? c.nx : 0, nz = c ? c.nz : 0, kind = c ? c.type : '';
       for (let i = 0; i < carBodies.length; i++) {
-        const p = carBodies[i], fx = Math.sin(p.heading), fz = Math.cos(p.heading);
+        const p = carBodies[i], cdx = st.pos[0] - p.x, cdz = st.pos[2] - p.z;
+        if (cdx * cdx + cdz * cdz < 4.84) continue;
+        const fx = Math.sin(p.heading), fz = Math.cos(p.heading);
         for (let k = -1; k <= 1; k += 2) {
-          const dx = x - p.x - fx * k * 1.05, dz = z - p.z - fz * k * 1.05, reach = r + 0.95, d2 = dx * dx + dz * dz;
+          const dx = x - p.x - fx * k * 1.05, dz = z - p.z - fz * k * 1.05, reach = r + 0.85, d2 = dx * dx + dz * dz;
           if (d2 >= reach * reach) continue;
           const d = Math.sqrt(d2) || 1e-6, dep = reach - d;
-          if (dep > depth) { depth = dep; nx = dx / d; nz = dz / d; kind = 'car'; }
+          if (dep > depth && dep < 1.1) { depth = dep; nx = dx / d; nz = dz / d; kind = 'car'; }
         }
       }
       if (!c && depth <= 0) return null;
@@ -95,7 +97,7 @@ export function createGame({ engine, world, car: car0, ghostCar: ghost0, audio, 
       ui.toast(`Race: ${R.name}`);
       raceState.invite = null; raceState.sent = 0; raceState.timer = 0;
       ui.setInfo({ invite: null }); refreshInfo();
-      enterRace(R, m.w, m.at);
+      enterRace(R, m.w, m.at, m.ids);
     },
     onFinish: m => {
       if (!g.multiRace || m.at !== g.raceAt || m.route !== g.race?.route?.id) return;
@@ -114,6 +116,13 @@ export function createGame({ engine, world, car: car0, ghostCar: ghost0, audio, 
 
   function place(p, speed = 0) { vehicle.reset(p.x, p.z, p.heading, speed); vehicle.clearTrail(); cams.snap(); engine.post.reset = true; engine.probe.warm = 0; engine.shadows.force = true; car.update(st); }
 
+  // Staggered two-by-two grid behind the start line, shared by all clients in a race.
+  function gridPose(R, idx) {
+    const L = R.line, back = 7 + Math.floor(idx / 2) * 7, side = (idx % 2 ? 1 : -1) * 1.55;
+    const i = (L.n - (Math.round(back / L.step) % L.n)) % L.n;
+    return { x: L.x[i] + L.tz[i] * side, z: L.z[i] - L.tx[i] * side, heading: Math.atan2(L.tx[i], L.tz[i]) };
+  }
+
   // short fade to black around hard cuts
   function cut(fn) { return new Promise(r => { g.fadeTo = 0; g.onBlack = async () => { await fn(); engine.post.reset = true; g.fadeTo = 1; r(); }; }); }
 
@@ -128,22 +137,24 @@ export function createGame({ engine, world, car: car0, ghostCar: ghost0, audio, 
     return r?.road?.name || 'Free Drive';
   };
 
-  async function play({ mode, route, conditions }) {
+  async function play({ mode, route, conditions, grid = 0 }) {
     await cut(async () => {
       setConditions(conditions || g.cond); ghostCar && (ghostCar.root.visible = false); g.drift.reset(); g.race = null; g.countdown = null; g.raceAt = 0; g.multiRace = false; raceState.board = null; raceState.rematch = null; g.hudOff = false; g.missed = 0; g.kind = mode; g.sections = [];
       if (mode === 'free') { place(world.freeStart || home); }
-      else { const R = layout.routes.find(r => r.id === route) || layout.routes[0]; g.race = createRace(R, mode === 'time' ? store.get('ghost:' + R.id) : null); place(R.start); g.countdown = 3.4; world.gates?.show(R); }
+      else { const R = layout.routes.find(r => r.id === route) || layout.routes[0]; g.race = createRace(R, mode === 'time' ? store.get('ghost:' + R.id) : null); place(grid ? gridPose(R, grid) : R.start); g.countdown = 3.4; world.gates?.show(R); }
       if (mode === 'free') world.gates?.hide();
       cams.set(g.view || 'chase'); g.mode = 'drive'; g.paused = false; ui.showHud(mode, { route }); input.enable(true); g.lastCount = 4; g.rev = 0; g.music('drive');
     });
   }
   g.music = m => audio?.music?.play(m === 'drive' ? (g.cond === 'moon' ? 'night' : 'roam') : m);
 
-  async function enterRace(R, w, at) {
+  async function enterRace(R, w, at, ids = null) {
     if (raceStarting) return;
     raceStarting = true;
     try {
-      await play({ mode: 'time', route: R.id, conditions: w || g.cond });
+      const list = (ids || [multi.self?.id, ...multi.peers.map(p => p.id)]).filter(Boolean).sort();
+      const grid = Math.max(0, list.indexOf(multi.self?.id));
+      await play({ mode: 'time', route: R.id, conditions: w || g.cond, grid });
       g.raceAt = at;
       g.multiRace = true;
       raceState.board = new Map();
@@ -156,10 +167,11 @@ export function createGame({ engine, world, car: car0, ghostCar: ghost0, audio, 
     if (!multi.active) return;
     const R = layout.routes.find(r => r.id === route) || layout.routes[0];
     const at = Date.now() + 4500;
-    multi.race({ route: R.id, w: w || g.cond, at }, ids);
+    const list = [...new Set([multi.self?.id, ...(ids || multi.peers.map(p => p.id))])].filter(Boolean).sort();
+    multi.race({ route: R.id, w: w || g.cond, at, ids: list }, list);
     raceState.sent = 0; raceState.timer = 0; raceState.invite = null;
     ui.setInfo({ invite: null }); refreshInfo();
-    enterRace(R, w, at);
+    enterRace(R, w, at, list);
   }
 
   const ordinal = n => ['1st', '2nd', '3rd'][n - 1] || n + 'th';
