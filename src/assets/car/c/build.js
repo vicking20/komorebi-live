@@ -3,4 +3,5 @@ import BODY from './body.bin';
 import { decode, toParts } from './pack.js';
 import { wheels } from './wheels.js';
 
-export function buildCar() { return { parts: toParts(decode(BODY), 'body'), wheels: wheels() }; }
+export function buildBody() { return toParts(decode(BODY), 'body'); }
+export function buildCar() { return { parts: buildBody(), wheels: wheels() }; }

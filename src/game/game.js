@@ -7,10 +7,12 @@ import { createCameras } from './camera.js';
 import { createRace, ghostPose } from './race.js';
 import { createMulti } from './multi.js';
 import { createGhost } from '../assets/car/ghost.js';
+import { createCar } from '../assets/car/index.js';
+import { buildCarSet } from '../assets/car/build.js';
 import { createDrift } from './drift.js';
 import { store } from './store.js';
 import { CAR } from '../assets/car/spec.js';
-import { PAINTS, RIMS, medalFor } from '../ui/index.js';
+import { PAINTS, RIMS, CARS, medalFor } from '../ui/index.js';
 import { time, points } from '../ui/dom.js';
 import { t as tr } from '../ui/lang.js';
 
@@ -24,7 +26,8 @@ async function savePicture(blob) {
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 20000);
 }
 
-export function createGame({ engine, world, car, ghostCar, audio, ui, fx, canvas, quality, set }) {
+export function createGame({ engine, world, car: car0, ghostCar: ghost0, audio, ui, fx, canvas, quality, set }) {
+  let car = car0, ghostCar = ghost0, carSet = set;
   const { layout } = world, tmpN = { x: 0, y: 1, z: 0 }, tmpS = {};
   let wetGrip = 1;
   const carBodies = [];
@@ -68,7 +71,7 @@ export function createGame({ engine, world, car, ghostCar, audio, ui, fx, canvas
       let r = remotes.get(id);
       if (!r) {
         const peer = multi.peers.find(q => q.id === id);
-        r = { car: createGhost(engine, set, peer?.color || '#b32c17'), target: { x: p[0], z: p[1], heading: p[2] }, at: g.time };
+        r = { car: createGhost(engine, carSet, peer?.color || '#b32c17'), target: { x: p[0], z: p[1], heading: p[2] }, at: g.time };
         remotes.set(id, r);
       }
       r.target.x = p[0]; r.target.z = p[1]; r.target.heading = p[2]; r.at = g.time;
@@ -286,7 +289,23 @@ export function createGame({ engine, world, car, ghostCar, audio, ui, fx, canvas
     const s = settings(); audio.setMix({ engine: s.volumeEngine / 100, world: s.volumeForest / 100, music: s.volumeMusic / 100, ui: 0.8 }); quality.apply(s); cams.distanceScale = { near: 0.88, mid: 1, far: 1.22 }[s.cameraDistance] ?? 1; g.shake = s.cameraShake / 50;
     engine.post.userBlur = (s.motionBlur / 100) * 0.48; engine.post.settings.motionBlur = engine.quality.mb === false ? 0 : engine.post.userBlur; const help = { off: 0, none: 0, light: 0.75, strong: 1, full: 1 }[s.steerHelp] ?? 0.75; Object.assign(vehicle.aids, help ? { countersteer: help, stability: 0.5 + help * 0.5, traction: 1 } : { countersteer: 0.25, stability: 0.25, traction: 0.9 }); // "Off" keeps a rest of help, without any the car cannot be held with keys
   }
-  function applyGarage(p) { const a = PAINTS.find(x => x.id === p.paint) || PAINTS[0], r = RIMS.find(x => x.id === p.rim) || RIMS[0]; car.setPaint(a); car.setRim(r.srgb); engine.post.reset = false; }
+  function applyGarage(p) {
+    const id = CARS.some(x => x.id === p.car) ? p.car : (carSet?.id || 'hayate');
+    if (p.car && id !== carSet?.id) {
+      const pos = { x: st.pos[0], z: st.pos[2], heading: heading() };
+      engine.removeMesh(car.root);
+      carSet = buildCarSet(id);
+      car = createCar(engine, carSet);
+      car.setDetail(engine.quality.name);
+      if (fx?.setCar) fx.setCar(car.root);
+      if (ghostCar?.root) { engine.removeMesh(ghostCar.root); ghostCar = createGhost(engine, carSet); }
+      if (typeof window !== 'undefined') { window.__car = car; window.__ghostCar = ghostCar; }
+      place(pos, st.speed);
+      g.lastCount = 4;
+    }
+    const a = PAINTS.find(x => x.id === p.paint) || PAINTS[0], r = RIMS.find(x => x.id === p.rim) || RIMS[0];
+    car.setPaint(a); car.setRim(r.srgb); engine.post.reset = false;
+  }
 
   // places and lanterns
   let zone = '', zoneT = 0;

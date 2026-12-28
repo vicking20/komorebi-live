@@ -1,13 +1,37 @@
-// Garage: paint and rim colours. Every step is applied to the live car at once.
+// Garage: car, paint and rim colours. Every step is applied to the live car at once.
 import { h } from '../dom.js';
 import { t } from '../lang.js';
 import { hayate } from '../brand.js';
-import { PAINTS, RIMS, MODEL } from '../data.js';
+import { PAINTS, RIMS, CARS } from '../data.js';
 import { hints } from '../widgets.js';
 
 export function garage(ctx) {
   const now = ctx.garage();
-  function shelf(title, all, key) {
+  const title = h('h1', {}, ''), facts = h('dl.facts');
+  function setFacts(car) {
+    title.textContent = car.name;
+    facts.replaceChildren(...car.specs.map(([k, v]) => h('div', {}, h('dt', {}, k), h('dd', {}, v))));
+  }
+  function carShelf() {
+    const name = h('b'), line = h('span.line');
+    const chips = CARS.map(c => {
+      const el = h('button.chip.is-car', { type: 'button', role: 'radio', 'data-f': true, 'data-noh': true, 'data-group': 'car', 'data-id': c.id, 'aria-label': c.name, onclick: () => pick(c) }, h('i', {}, h('span', {}, c.name)));
+      el._focus = () => pick(c);
+      return el;
+    });
+    function pick(c, first) {
+      name.textContent = c.name; line.textContent = '';
+      chips.forEach(e => e.setAttribute('aria-checked', e.dataset.id === c.id));
+      setFacts(c);
+      if (first || now.car === c.id) return;
+      now.car = c.id;
+      ctx.store.set('garage', { ...now });
+      ctx.emit('garage', { car: now.car, paint: now.paint, rim: now.rim, changed: 'car' });
+    }
+    pick(CARS.find(c => c.id === now.car) || CARS[0], true);
+    return h('div.shelf', { role: 'radiogroup', 'aria-label': 'Car' }, h('p.pick', {}, h('span', {}, 'Car'), name, line), h('div.chips.is-text', { 'data-n': CARS.length }, chips));
+  }
+  function shelf(label, all, key) {
     const name = h('b'), line = h('span.line');
     const chips = all.map(c => {
       const el = h('button.chip', { type: 'button', role: 'radio', 'data-f': true, 'data-noh': true, 'data-group': key, 'data-id': c.id, 'aria-label': c.name, style: `--c:${c.srgb};--f:${c.flake || c.srgb}`, onclick: () => pick(c) }, h('i'));
@@ -20,14 +44,14 @@ export function garage(ctx) {
       if (first || now[key] === c.id) return;
       now[key] = c.id;
       ctx.store.set('garage', { ...now });
-      ctx.emit('garage', { paint: now.paint, rim: now.rim, changed: key });
+      ctx.emit('garage', { car: now.car, paint: now.paint, rim: now.rim, changed: key });
     }
     pick(all.find(c => c.id === now[key]) || all[0], true);
-    return h('div.shelf', { role: 'radiogroup', 'aria-label': title }, h('p.pick', {}, h('span', {}, title), name, line), h('div.chips', { 'data-n': all.length }, chips));
+    return h('div.shelf', { role: 'radiogroup', 'aria-label': label }, h('p.pick', {}, h('span', {}, label), name, line), h('div.chips', { 'data-n': all.length }, chips));
   }
-  const paint = shelf('Paint', PAINTS, 'paint'), rim = shelf('Rims', RIMS, 'rim');
+  const car = carShelf(), paint = shelf('Paint', PAINTS, 'paint'), rim = shelf('Rims', RIMS, 'rim');
   const el = h('section.screen.s-garage', { 'aria-label': 'Garage' },
-    h('header', {}, h('div.badge', { html: hayate() }), h('h1', {}, MODEL.name), h('dl.facts', {}, MODEL.specs.map(([k, v]) => h('div', {}, h('dt', {}, k), h('dd', {}, v))))),
-    h('div.shelves', {}, paint, rim), hints(['change', 'Colour'], ['back', 'Done']));
-  return { el, first: paint.querySelector('[aria-checked=true]'), back: () => ctx.go('menu', { focus: 3 }) };
+    h('header', {}, h('div.badge', { html: hayate() }), title, facts),
+    h('div.shelves', {}, car, paint, rim), hints(['change', 'Change'], ['back', 'Done']));
+  return { el, first: car.querySelector('[aria-checked=true]'), back: () => ctx.go('menu', { focus: 3 }) };
 }

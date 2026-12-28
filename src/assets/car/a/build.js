@@ -26,6 +26,10 @@ function decode(bytes) {
   });
 }
 
+export function buildBody() {
+  return decode(BODY).filter(p => !p.group).map(({name, geometry, material}) => ({name, geometry, material}));
+}
+
 export function buildCar() {
   const all = decode(BODY), at = (x, z, r, group) => ({
     position: [x, r, z],

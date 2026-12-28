@@ -1,10 +1,18 @@
-// The finished car: body from b/ (baked surfaces), wheels, cabin and driver from fittings/.
-import { buildBody } from './b/build.js';
+// The finished car: body from a selected variant, wheels/cabin/driver from fittings.
+import { buildBody as bodyA } from './a/build.js';
+import { buildBody as bodyB } from './b/build.js';
+import { buildBody as bodyC } from './c/build.js';
 import { buildWheels, buildInterior, buildDriver, buildSteeringWheel } from './fittings/build.js';
 
-/** For the game: groups that move on their own stay separate. */
-export function buildCarSet() {
-  return { body: buildBody(), interior: buildInterior(), driver: buildDriver(), steeringWheel: buildSteeringWheel(), wheels: buildWheels() };
+export const CARS = [
+  { id: 'hayate', name: 'Hayate V12', body: bodyB },
+  { id: 'kaze', name: 'Kaze R8', body: bodyA },
+  { id: 'akari', name: 'Akari GT', body: bodyC },
+];
+
+export function buildCarSet(id = 'hayate') {
+  const car = CARS.find(c => c.id === id) || CARS[0];
+  return { id: car.id, name: car.name, body: car.body(), interior: buildInterior(), driver: buildDriver(), steeringWheel: buildSteeringWheel(), wheels: buildWheels() };
 }
 /** For the viewer: everything in its rest position. */
 export function buildCar() {
