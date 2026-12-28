@@ -176,8 +176,8 @@ export function createStream(engine, core, terrain, assets, coreCrowns, variantC
   /** Builds one window in small time-sliced steps, copying the overlapping 3/4 from `src` and computing only the new strip. */
   function createJob(x0, z0, src) {
     const dx = x0 - src.x0, dz = z0 - src.z0;
-    const hi0 = Math.max(0, dx), hi1 = Math.min(NF, NF + dx), hj0 = Math.max(0, dz), hj1 = Math.min(NF, NF + dz);
-    const di0 = Math.max(0, dx), di1 = Math.min(N, N + dx), dj0 = Math.max(0, dz), dj1 = Math.min(N, N + dz);
+    const hi0 = Math.max(0, -dx), hi1 = Math.min(NF, NF - dx), hj0 = Math.max(0, -dz), hj1 = Math.min(NF, NF - dz);
+    const di0 = Math.max(0, -dx), di1 = Math.min(N, N - dx), dj0 = Math.max(0, -dz), dj1 = Math.min(N, N - dz);
     const freshH = (i, j) => i < hi0 || i >= hi1 || j < hj0 || j >= hj1;
     const fresh = (i, j) => i < di0 || i >= di1 || j < dj0 || j >= dj1;
     const height = new Float32Array(NF * NF), roadmap = new Uint8Array(BYTES), groundmap = new Uint8Array(BYTES), extra = new Uint8Array(BYTES);
@@ -191,9 +191,9 @@ export function createStream(engine, core, terrain, assets, coreCrowns, variantC
     if (dx || dz) {
       for (let r = 0; r < NF; r += 128) steps.push(() => {
         for (let j = r; j < Math.min(NF, r + 128); j++) {
-          if (j >= hj0 && j < hj1) height.set(src.height.subarray((j - dz) * NF + hi0 - dx, (j - dz) * NF + hi1 - dx), j * NF + hi0);
-          if (j < N && j >= dj0 && j < dj1) {
-            const a = j * N + di0, s = (j - dz) * N + di0 - dx, len = di1 - di0;
+          if (hi1 > hi0 && j >= hj0 && j < hj1) height.set(src.height.subarray((j + dz) * NF + hi0 + dx, (j + dz) * NF + hi1 + dx), j * NF + hi0);
+          if (di1 > di0 && j < N && j >= dj0 && j < dj1) {
+            const a = j * N + di0, s = (j + dz) * N + di0 + dx, len = di1 - di0;
             roadmap.set(src.roadmap.subarray(s, s + len), a); groundmap.set(src.groundmap.subarray(s, s + len), a); extra.set(src.extra.subarray(s, s + len), a);
           }
         }
@@ -265,10 +265,14 @@ export function createStream(engine, core, terrain, assets, coreCrowns, variantC
   const proxy = Object.create(core);
   proxy.size = OUTER; proxy.half = OHALF; proxy.border = OHALF - 260;
   proxy.roads = [...core.roads, ...roadList];
-  proxy.heightAt = terrain.heightAt;
-  proxy.terrainAt = terrain.heightAt;
+  // Outside the loaded window, sample the exact same deterministic height the window will be built from, so a commit never steps the ground under the car.
+  const heightAt = (x, z) => x >= ground.x0 && x <= ground.x0 + N && z >= ground.z0 && z <= ground.z0 + N
+    ? terrain.heightAt(x, z)
+    : Math.abs(x) <= CORE && Math.abs(z) <= CORE ? core.heightAt(x, z) : outerHeight(core, roads, x, z);
+  proxy.heightAt = heightAt;
+  proxy.terrainAt = heightAt;
   proxy.normalAt = (x, z, out = { x: 0, y: 1, z: 0 }) => {
-    const e = 0.4, dx = (terrain.heightAt(x + e, z) - terrain.heightAt(x - e, z)) / (2 * e), dz = (terrain.heightAt(x, z + e) - terrain.heightAt(x, z - e)) / (2 * e), l = 1 / Math.hypot(dx, 1, dz);
+    const e = 0.4, dx = (heightAt(x + e, z) - heightAt(x - e, z)) / (2 * e), dz = (heightAt(x, z + e) - heightAt(x, z - e)) / (2 * e), l = 1 / Math.hypot(dx, 1, dz);
     out.x = -dx * l; out.y = l; out.z = -dz * l; return out;
   };
   proxy.surfaceAt = (x, z, out = {}) => {
