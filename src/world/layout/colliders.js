@@ -4,7 +4,7 @@ import { HALF, WORLD } from './design.js';
 
 const CELL = 4, CELLS = WORLD / CELL;
 export const COLLIDER_TYPES = ['tree', 'bamboo', 'rock', 'log', 'post', 'fence', 'rail', 'stone', 'building', 'border'];
-export const BORDER = 474; // m from the centre, the last forest rows stand behind it
+export const BORDER = WORLD / 2 - 44; // m from the centre, the last forest rows stand behind it
 
 export function createColliders() {
   const shapes = []; // capsule: [0, type, x0, z0, x1, z1, r], box: [1, type, x, z, halfX, halfZ, rot]

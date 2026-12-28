@@ -71,6 +71,7 @@ export class Engine {
     this.ground = { data, n, x0, z0, size };
     const t = new THREE.DataTexture(data, n, n, THREE.RedFormat, THREE.FloatType); t.minFilter = t.magFilter = THREE.LinearFilter; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.needsUpdate = true; G.uGroundTex.value = t;
     const s = size / (n - 1); G.uGroundRect.value.set(x0 - s * 0.5, z0 - s * 0.5, size + s, size + s); // samples sit on texel centres
+    G.uVisRect.value.set(x0, z0, size, size);
   }
   /** edge: Uint8Array n*n over the same square as the ground, metres to the lane edge = v / 255 * 32 - 8. Twigs of materials with laneClear stay above the lanes. */
   setLanes(edge, n) { const t = new THREE.DataTexture(edge, n, n, THREE.RedFormat); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; G.uLaneTex.value = t; }

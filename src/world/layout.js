@@ -1,21 +1,21 @@
 // The world as pure data. createLayout() builds terrain, lanes, zones, masks, plants, props and colliders, nothing here renders.
 //
 // Angles: every rot and heading turns +z to (sin a, 0, cos a), the same as three.js rotation.y. Left of a heading is (cos a, 0, -sin a).
-// height      Float32Array 1025 x 1025, index = (z + 512) * 1025 + (x + 512). Terrain only, the bridge deck is separate.
+// height      Float32Array (WORLD + 1)^2, index = (z + HALF) * heightSize + (x + HALF). Terrain only, the bridge deck is separate.
 // heightAt    drivable surface (terrain or bridge deck), terrainAt = terrain only, normalAt(x, z, out), surfaceDetail(x, z) = ruts and bumps in m.
 // roads[]     { id, name, n, step, length, x, y, z, tx, tz, s, width, curvature (+ = left), bank, crown, surface (see SURFACE), open, from, to }
 // routes[]    { id, name, lengthM, lapSeconds, legs, start { x, y, z, heading }, checkpoints[{ x, y, z, heading, width, s, index }],
 //               line { n, step, x, y, z, tx, tz, s, width, curvature, speed (m/s) }, project(x, z, hint, out) -> { index, s, lateral } }
-// masks       roadmap and groundmap 2048 x 2048 RGBA (0.5 m), extra 1024 x 1024 RGBA (1 m), row 0 lies at z = -512.
+// masks       roadmap and groundmap 2048 x 2048 RGBA (WORLD / 2048 per texel), extra WORLD x WORLD RGBA (1 m), row 0 lies at z = -HALF.
 //               roadmap   R lane core, G edge and gravel shoulder, B wheel ruts, A metres to the lane edge: a / 255 * 32 - 8, negative on the lane
 //               groundmap R leaf litter, G moss and grass, B rock, A wetness
 //               extra     R asphalt, G canopy cover, B creek water, A sandy apron of the hero junction
-//               patch, grain: tiling 512 x 512 noise used by surfaceDetail, one texel = 0.5 m
+//               patch, grain: tiling 512 x 512 noise used by surfaceDetail, one texel = masks.cell
 // trees       { count, names, specs, species, x, y, z, scale, rot, seed, lean, leanDir }, species indexes names. lean tilts the trunk (rad) towards leanDir.
 //               Bamboo comes in groups of three entries in a row: the first is the centre of a clump, only that one has a (wide) collider.
 // shrubs, ferns, grass, rocks, logs (+ length in m, scale included), stumps, roots, branches: { count, kinds, kind, x, y, z, scale, rot, seed }
 // props[]     { type, x, y, z, rot, scale, ... }, lanterns[] { id, x, y, z, name, hint, road, distance }
-// zones       { names, id, size 257, cell 4, weights[zone], mapA, mapB }, zoneAt(x, z, out), creek { x, y (water level), z, width, tx, tz, s }
+// zones       { names, id, size, cell COARSE, weights[zone], mapA, mapB }, zoneAt(x, z, out), creek { x, y (water level), z, width, tx, tz, s }
 import { clamp } from '../core/rng.js';
 import { HALF, SCENES, WORLD } from './layout/design.js';
 import { addPropColliders, buildPads, buildProps } from './layout/props.js';

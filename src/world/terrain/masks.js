@@ -2,9 +2,9 @@
 import * as THREE from 'three';
 import { tileFbm, tileNoise } from '../layout/noise.js';
 
-/** The 0.5 m grid everybody stands on. Uses the one that is already on the GPU when the world has uploaded it. Ruts are only
+/** The height grid everybody stands on. Uses the one that is already on the GPU when the world has uploaded it. Ruts are only
  *  shaded: the physics does not know them, and wheels must not hover over a groove. */
-export function buildGround(layout, uploaded = null, cell = 0.5) {
+export function buildGround(layout, uploaded = null, cell = layout.size / (layout.heightSize - 1)) {
   const size = layout.size, n = Math.round(size / cell) + 1, x0 = -size / 2, z0 = -size / 2, at = layout.terrainAt || layout.heightAt; if (uploaded?.image?.width === n) return { data: uploaded.image.data, n, x0, z0, size, shared: true };
   const data = new Float32Array(n * n);
   for (let j = 0, k = 0; j < n; j++) for (let i = 0; i < n; i++, k++) { const x = x0 + i * cell, z = z0 + j * cell; data[k] = at(x, z); }

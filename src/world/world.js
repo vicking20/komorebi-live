@@ -9,14 +9,6 @@ import { createCascade } from './cascade.js';
 import { createWater } from './water.js';
 import { loadBaked } from './baked.js';
 
-/** 0.5 m heights from the 1 m grid, same cubic as layout.heightAt, so wheels and ground agree. */
-function refineHeights(h, n) {
-  const m = (n - 1) * 2 + 1, a = new Float32Array(m * n), o = new Float32Array(m * m), c = (i, k) => Math.min(k - 1, Math.max(0, i));
-  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const r = j * n; a[j * m + i * 2] = h[r + i]; if (i < n - 1) a[j * m + i * 2 + 1] = (-h[r + c(i - 1, n)] + 9 * h[r + i] + 9 * h[r + i + 1] - h[r + c(i + 2, n)]) / 16; }
-  for (let j = 0; j < n; j++) { const r0 = c(j - 1, n) * m, r1 = j * m, r2 = c(j + 1, n) * m, r3 = c(j + 2, n) * m, d = j * 2 * m; for (let i = 0; i < m; i++) { o[d + i] = a[r1 + i]; if (j < n - 1) o[d + m + i] = (-a[r0 + i] + 9 * a[r1 + i] + 9 * a[r2 + i] - a[r3 + i]) / 16; } }
-  return { data: o, n: m };
-}
-
 /** The middle of the lane closest to a place, looking along the lane in the direction closest to `heading`. */
 function onLane(layout, x, z, heading) { const n = layout.nearestRoad(x, z), r = n.road, h = Math.atan2(r.tx[n.index], r.tz[n.index]); return { x: r.x[n.index], z: r.z[n.index], heading: Math.cos(h - heading) >= 0 ? h : h + Math.PI }; }
 
@@ -62,7 +54,7 @@ export async function createWorld(engine, progress = () => {}) {
   await step(0.04, 'Hills and lanes');
   const layout = createLayout(7, await loadBaked());
   await step(0.16, 'Ground');
-  const fine = refineHeights(layout.height, layout.heightSize); engine.setGround({ data: fine.data, n: fine.n, x0: -layout.half, z0: -layout.half, size: layout.size });
+  engine.setGround({ data: layout.height, n: layout.heightSize, x0: -layout.half, z0: -layout.half, size: layout.size });
   engine.setLanes(...laneEdges(layout.masks));
   const terrain = createTerrain(engine, layout, await prepareTerrain(engine, k => progress(0.16 + 0.18 * k, 'Ground')));
   await step(0.34, 'Cedars and bamboo'); const con = buildConifers(engine);

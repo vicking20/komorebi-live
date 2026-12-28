@@ -58,7 +58,7 @@ class Discs {
 export function scatterAll({ roads, creek, terrain, zones, props, ground, seed }) {
   const { edge } = terrain.lane, far = terrain.far, h = terrain.height, Z = zones.id;
   const clumpA = tileFbm(512, 10, 3, seed + 61), clumpB = tileFbm(512, 26, 2, seed + 62), clumpC = tileFbm(512, 14, 3, seed + 63);
-  const clump = (t, x, z) => tileAt(t, 512, (x + HALF) * 0.5, (z + HALF) * 0.5); // period 1024 m, never repeats inside the world
+  const clump = (t, x, z) => tileAt(t, 512, (x + HALF) * 0.25, (z + HALF) * 0.25); // period 2048 m, never repeats inside the world
 
   // Fast lookups for points inside the world: nearest grid point of the 1 m and of the 4 m grid.
   const coarse = (x, z) => ((z + HALF + COARSE / 2) / COARSE | 0) * NC + ((x + HALF + COARSE / 2) / COARSE | 0);
@@ -76,10 +76,15 @@ export function scatterAll({ roads, creek, terrain, zones, props, ground, seed }
     return Math.sqrt(d2) - w / 2;
   };
   for (let i = 0; i < creek.n; i += 4) { const a = Math.round((creek.x[i] + HALF) / COARSE), b = Math.round((creek.z[i] + HALF) / COARSE); for (let j = -8; j <= 8; j++) for (let k = -8; k <= 8; k++) { const q = clamp(b + j, 0, NC - 1) * NC + clamp(a + k, 0, NC - 1); water[q] = Math.min(water[q], Math.hypot(j, k) * COARSE); } }
+  const TILES = WORLD / 8, INNER = 128, INNER_TILES = INNER * INNER, tiles = TILES * TILES;
+  const tileXY = n => {
+    const inner = n < INNER_TILES, s = inner ? INNER : TILES, t = (n * 7919) % (inner ? INNER_TILES : tiles), o = inner ? INNER * 4 : HALF;
+    return [(t % s) * 8 - o, Math.floor(t / s) * 8 - o];
+  };
   const kept = []; // keep-outs per 8 m tile
-  for (const k of props.keep) { const [x0, z0, x1, z1, r] = k; for (let j = Math.floor((Math.min(z0, z1) - r - 4 + HALF) / 8); j <= Math.floor((Math.max(z0, z1) + r + 4 + HALF) / 8); j++) for (let i = Math.floor((Math.min(x0, x1) - r - 4 + HALF) / 8); i <= Math.floor((Math.max(x0, x1) + r + 4 + HALF) / 8); i++) (kept[clamp(j, 0, 127) * 128 + clamp(i, 0, 127)] ??= []).push(k); }
+  for (const k of props.keep) { const [x0, z0, x1, z1, r] = k; for (let j = Math.floor((Math.min(z0, z1) - r - 4 + HALF) / 8); j <= Math.floor((Math.max(z0, z1) + r + 4 + HALF) / 8); j++) for (let i = Math.floor((Math.min(x0, x1) - r - 4 + HALF) / 8); i <= Math.floor((Math.max(x0, x1) + r + 4 + HALF) / 8); i++) (kept[clamp(j, 0, TILES - 1) * TILES + clamp(i, 0, TILES - 1)] ??= []).push(k); }
   const open = (x, z, pad) => {
-    const near = kept[clamp(Math.floor((z + HALF) / 8), 0, 127) * 128 + clamp(Math.floor((x + HALF) / 8), 0, 127)];
+    const near = kept[clamp(Math.floor((z + HALF) / 8), 0, TILES - 1) * TILES + clamp(Math.floor((x + HALF) / 8), 0, TILES - 1)];
     if (near) for (const [x0, z0, x1, z1, r] of near) {
       if (r + pad <= 0) continue;
       const ex = x1 - x0, ez = z1 - z0, l2 = ex * ex + ez * ez, t = l2 ? clamp(((x - x0) * ex + (z - z0) * ez) / l2) : 0;
@@ -158,13 +163,13 @@ export function scatterAll({ roads, creek, terrain, zones, props, ground, seed }
     r /= Math.max(0.05, 1 - w[Z.bamboo]);
     return r * (1 + 0.95 * smoothstep(26, 100, e) * (1 - 0.6 * lookout(x, z))) * (1 - clump(clumpA, x, z) * 0.75) * (1 + 1.6 * viewAt(x, z));
   };
-  const tiles = 128 * 128;
   for (let n = 0; n < tiles; n++) {
-    const t = (n * 7919) % tiles, tx = (t & 127) * 8 - HALF, tz = (t >> 7) * 8 - HALF, mx = tx + 4, mz = tz + 4;
-    if (Math.max(Math.abs(mx), Math.abs(mz)) > 506) continue;
+    const [tx, tz] = tileXY(n), mx = tx + 4, mz = tz + 4, sparse = n < INNER_TILES ? 1 : 0.30;
+    const far = Math.max(Math.abs(mx), Math.abs(mz));
+    if (far > BORDER - 4 || (sparse < 1 && far <= INNER * 4)) continue;
     const e0 = edgeAt(mx, mz);
     const grove = zones.weight(Z.bamboo, mx, mz) > 0.3;
-    const r0 = grove ? SPACING[Z.bamboo] * 1.05 : spacing(mx, mz, e0), tries = Math.min(170, Math.ceil(300 / (r0 * r0)));
+    const r0 = (grove ? SPACING[Z.bamboo] * 1.05 : spacing(mx, mz, e0)) * (sparse < 1 ? 1.25 : 1), tries = Math.min(170, Math.ceil(300 / (r0 * r0) * sparse));
     for (let q = 0; q < tries; q++) {
       const x = tx + R() * 8, z = tz + R() * 8, e = edgeAt(x, z);
       if (e < 0.6 || !discs.free(x, z, 1.85)) continue; // most darts end here, before the expensive questions
@@ -230,7 +235,7 @@ export function scatterAll({ roads, creek, terrain, zones, props, ground, seed }
   // Fallen boulders block the gorges where the creek enters and leaves the world.
   for (let i = 0, row = 0; i < creek.n; i++) {
     const far = Math.max(Math.abs(creek.x[i]), Math.abs(creek.z[i]));
-    if (far < 455 || far > 468 || i % 4) continue;
+    if (far < BORDER - 19 || far > BORDER - 6 || i % 4) continue;
     row++;
     for (let l = -10 + (row & 1); l <= 10; l += 1.9) {
       const x = creek.x[i] + creek.tz[i] * l + (R() - 0.5) * 0.5, z = creek.z[i] - creek.tx[i] * l + (R() - 0.5) * 0.9, scale = 1.35 + R() * 0.5;
@@ -238,13 +243,14 @@ export function scatterAll({ roads, creek, terrain, zones, props, ground, seed }
     }
   }
   for (let n = 0; n < tiles; n++) {
-    const tx = (n & 127) * 8 - HALF, tz = (n >> 7) * 8 - HALF, e0 = edgeAt(tx + 4, tz + 4);
-    if (Math.max(Math.abs(tx + 4), Math.abs(tz + 4)) > BORDER + 8 || e0 > 95) continue;
+    const [tx, tz] = tileXY(n), e0 = edgeAt(tx + 4, tz + 4), sparse = n < INNER_TILES ? 1 : 0.30;
+    const far = Math.max(Math.abs(tx + 4), Math.abs(tz + 4));
+    if (far > BORDER + 8 || e0 > 95 || (sparse < 1 && far <= INNER * 4)) continue;
     const close = 1 - smoothstep(9, 48, e0), rim = 1 - smoothstep(3, 16, e0);
     readZones(tx + 4, tz + 4);
     const zw = w.slice(), wetTile = water[coarse(tx + 4, tz + 4)];
     const lushFern = accent(fernSpots, tx + 4, tz + 4);
-    const each = (count, fn) => { const c = Math.floor(count + R()); for (let q = 0; q < c; q++) { const x = tx + R() * 8, z = tz + R() * 8; fn(x, z, edgeAt(x, z)); } };
+    const each = (count, fn) => { const c = Math.floor(count * sparse + R()); for (let q = 0; q < c; q++) { const x = tx + R() * 8, z = tz + R() * 8; fn(x, z, edgeAt(x, z)); } };
 
     // Shrubs: low undergrowth in the shade, round azaleas in the light, dwarf bamboo on the slopes.
     each((zw[Z.mixed] * 6 + zw[Z.creek] * 5 + zw[Z.cedar] * 2.4 + zw[Z.shrine] * 3.6 + zw[Z.ridge] * 3.6 + zw[Z.clearing] * 1 + zw[Z.bamboo] * 0.8 + zw[Z.meadow] * 0.3 + zw[Z.gravel] * 0.2) * (0.1 + 0.9 * close), (x, z, e) => {

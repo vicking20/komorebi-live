@@ -29,7 +29,7 @@ function bakeAll(engine) { for (const steps = bakeSteps(engine); ;) { const { va
 
 /**
  * createTerrain(engine, layout, baked?) -> { update(camera), dispose(), ground, heightAt, leaves, tiles, stats }
- * layout: see docs/CONTRACT.md; needs size, terrainAt or heightAt, masks. Stands on the 0.5 m grid given to engine.setGround, or makes one.
+ * layout: see docs/CONTRACT.md; needs size, terrainAt or heightAt, masks. Stands on the grid given to engine.setGround, or makes one.
  */
 export function createTerrain(engine, layout, baked = bakeAll(engine)) {
   const half = layout.size / 2, q = engine.quality, ground = buildGround(layout, G.uGroundTex.value), heightAt = groundSampler(ground);

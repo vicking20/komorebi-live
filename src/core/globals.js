@@ -15,9 +15,9 @@ export const G = {
   uEnv: v(null), uEnvMips: v(7),
   uGroundBounce: v(new THREE.Vector3(0.09, 0.07, 0.05)), uLeafBounce: v(new THREE.Vector3(0.125, 0.145, 0.088)),
   // sky visibility volume (L1 SH of open sky) and sun transmittance through the canopy
-  uVisTex: v(null), uSunVisTex: v(null), uVisRect: v(new THREE.Vector4(-512, -512, 1024, 1024)), uVisH: v(36),
+  uVisTex: v(null), uSunVisTex: v(null), uVisRect: v(new THREE.Vector4(-1024, -1024, 2048, 2048)), uVisH: v(36),
   uLaneTex: v(null),                      // metres to the nearest lane edge, see Engine.setLanes
-  uGroundTex: v(null), uGroundRect: v(new THREE.Vector4(-512, -512, 1024, 1024)),
+  uGroundTex: v(null), uGroundRect: v(new THREE.Vector4(-1024, -1024, 2048, 2048)),
   // shadows
   uShadowTex: v(null), uShadowMat: v(Array.from({ length: MAX_CASCADES }, () => new THREE.Matrix4())),
   uShadowPx: v(new THREE.Vector4(3072, 2048, 2048, 1024)), // texels: atlas, side of the fine map, side of the coarse maps

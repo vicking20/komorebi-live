@@ -11,7 +11,7 @@ function hollows(heightAt, n, step, half) {
 }
 
 export function createWorldMap(layout) {
-  const m = layout?.masks, n = m ? m.extraSize || 1024 : 4, d = new Uint8Array(n * n * 4), size = layout?.size || 1024;
+  const m = layout?.masks, n = m ? Math.min(1024, m.extraSize || 1024) : 4, d = new Uint8Array(n * n * 4), size = layout?.size || 1024;
   if (m) {
     const k = m.size / n, heightAt = layout.terrainAt || layout.heightAt, c = 256, low = heightAt ? hollows(heightAt, c, size / c, size / 2) : () => 0;
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {

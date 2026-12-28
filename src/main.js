@@ -67,6 +67,10 @@ const ROUTE_TEXT = {
   steinbach: 'From the fork up to the bare quarry, then down along the creek and through the ford.',
   wiesenwald: 'Cedar woods, the creek and the ford, then out into the sunlit meadows.',
   steinrunde: 'A quick run through the stony quarry and back along the maple lane.',
+  grosseRunde: 'All the way out to the North Pass, around the outer ring and back through the eastern woods.',
+  nordrunde: 'High northern roads, the long descent from the pass and the climb out of the quarry.',
+  ostrunde: 'Across the East Link, down the East Descent and home through the sunlit valley.',
+  weiteRunde: 'Out through the western woods, across the South Valley and back over the meadows.',
 };
 // The graphics card can drop a page when it is overloaded. Then the game starts again by itself, one quality level lower after the second time.
 canvas.addEventListener('webglcontextlost', e => {

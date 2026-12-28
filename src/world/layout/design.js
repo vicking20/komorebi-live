@@ -1,8 +1,8 @@
 // The hand-made part of the world: every number in this file was placed on the map by design, nothing is random.
 // x points east, z points south (map up is -z), y is up. Heights are metres above the creek mouth.
 
-export const WORLD = 1024;
-export const HALF = 512;
+export const WORLD = 2048;
+export const HALF = 1024;
 
 // Heights inside the hero junction follow one tilted plane, so its three lanes merge into a single sandy apron.
 const apron = (x, z) => 14 + 0.022 * x - 0.03 * z;
@@ -19,6 +19,10 @@ export const NODES = {
   east: { x: 262, z: -82, dx: 1, dz: 0, y: 29, grade: 0.04, width: 6.2, shared: 42 },
   hamlet: { x: 108, z: 408, dx: 1, dz: 0, y: 12.4, grade: -0.01, width: 6.4, shared: 30 },
   quarry: { x: -140, z: -168, dx: -1, dz: 0, y: 18.2, grade: -0.01, width: 6.4, shared: 28 },
+  outerN: { x: -40, z: -860, dx: 1, dz: 0, y: 62, grade: 0.006, width: 6.2, shared: 40 },
+  outerE: { x: 860, z: -40, dx: 0, dz: 1, y: 34, grade: -0.009, width: 6.2, shared: 40 },
+  outerS: { x: 40, z: 860, dx: -1, dz: 0, y: 16, grade: -0.005, width: 6.2, shared: 40 },
+  outerW: { x: -860, z: 40, dx: 0, dz: -1, y: 28, grade: 0.008, width: 6.2, shared: 40 },
 };
 
 // Way points: [x, z, corner radius, height or null, lane width or null]. The corners become arcs with eased entries.
@@ -67,6 +71,22 @@ export const ROADS = [
     points: [[-104, -36, 55, 13.2], [-108, -132, 50, 16.4]] },
   { id: 'kiesweg', name: 'Gravel Lane', from: ['quarry', 1], to: ['west', 1], width: 6.0,
     points: [[-196, -162, 45, 17.3], [-228, -110, 45, 14.2], [-228, -60, 45, 12.0]] },
+  { id: 'nordost', name: 'North Pass', from: ['outerN', 1], to: ['outerE', 1], width: 6.2,
+    points: [[300, -880, 120, 64], [740, -840, 110, 65], [880, -560, 100, 52], [860, -220, 100, 39]] },
+  { id: 'ostsued', name: 'East Descent', from: ['outerE', 1], to: ['outerS', 1], width: 6.2,
+    points: [[880, 300, 110, 28], [820, 720, 100, 24], [540, 880, 120, 20], [180, 860, 110, 16.6]] },
+  { id: 'suedwest', name: 'South Valley', from: ['outerS', 1], to: ['outerW', 1], width: 6.2,
+    points: [[-300, 880, 120, 15], [-760, 820, 100, 20], [-880, 520, 100, 24], [-860, 200, 100, 26.7]] },
+  { id: 'westnord', name: 'West Climb', from: ['outerW', 1], to: ['outerN', 1], width: 6.2,
+    points: [[-880, -300, 110, 36], [-800, -760, 100, 50], [-480, -880, 120, 57], [-180, -860, 110, 61.2]] },
+  { id: 'ostanbindung', name: 'East Link', from: ['east', 1], to: ['outerE', 1], width: 6.0,
+    points: [[420, -110, 80, 33], [640, -130, 90, 39], [840, -180, 100, 37]] },
+  { id: 'suedanbindung', name: 'South Link', from: ['hamlet', 1], to: ['outerS', 1], width: 6.0,
+    points: [[260, 440, 80, 12], [440, 560, 90, 14], [400, 780, 90, 17], [160, 860, 90, 16.6]] },
+  { id: 'westanbindung', name: 'West Link', from: ['west', 1], to: ['outerW', 1], width: 6.0,
+    points: [[-460, -70, 80, 10], [-720, -20, 90, 16], [-880, 180, 90, 26]] },
+  { id: 'nordanbindung', name: 'North Link', from: ['quarry', 1], to: ['outerN', 1], width: 6.0,
+    points: [[-360, -200, 80, 16], [-560, -380, 90, 24], [-520, -700, 100, 44], [-280, -860, 100, 56], [-180, -860, 100, 61.2]] },
 ];
 
 // Short vertical features on top of the smooth profile: gaussian humps, height in m, sigma in m. `fall` is a longer sigma for the far side,
@@ -89,15 +109,19 @@ export const ROUTES = [
   { id: 'steinbach', name: 'Quarry & Creek', legs: ['-zedernlane', 'gabelwest', 'steinweg', 'kiesweg', 'bachweg'], startAt: [6, 86] },
   { id: 'wiesenwald', name: 'Meadow Forest', legs: ['-zedernlane', 'gabelwest', 'ahornweg', 'bachweg', 'wiesenweg', 'feldweg'], startAt: [6, 86] },
   { id: 'steinrunde', name: 'Quarry Run', legs: ['gabelwest', 'steinweg', 'kiesweg', '-ahornweg', '-gabelwest'], startAt: [-70, -20] },
+  { id: 'grosseRunde', name: 'Grand Ring', legs: ['gabelwest', 'steinweg', 'nordanbindung', '-westnord', '-suedwest', '-ostsued', '-ostanbindung', '-hangweg', '-gabelost'], startAt: [0, 27] },
+  { id: 'nordrunde', name: 'Northern Pass', legs: ['gabelost', 'hangweg', 'ostanbindung', '-nordost', '-nordanbindung', '-steinweg', '-gabelwest'], startAt: [0, 27] },
+  { id: 'ostrunde', name: 'Eastern Valley', legs: ['gabelost', 'hangweg', 'ostanbindung', 'ostsued', '-suedanbindung', '-wiesenweg', '-zedernlane'], startAt: [0, 27] },
+  { id: 'weiteRunde', name: 'Wide Forest', legs: ['gabelwest', 'ahornweg', 'westanbindung', '-suedwest', '-suedanbindung', '-wiesenweg', '-zedernlane'], startAt: [0, 27] },
 ];
 
 // Creek centreline: [x, z, water level, water width, fall]. It enters in the west, passes below the bridge and over the ford.
 // fall: height in m of the waterfall that ends in the pool at this point. It faces the bridge, so drivers see it from the planks.
 export const CREEK = [
-  [-530, -92, 13.6, 2.6], [-474, -64, 10.9, 2.8], [-424, -46, 9.5, 3.0], [-384, -12, 8.95, 3.2], [-358.5, -0.5, 4.3, 7.4, 4.5], [-345, 1.5, 4.24, 4.8], [-330, 3, 4.15, 4.0],
+  [-1040, -260, 17.2, 2.4], [-800, -200, 15.2, 2.5], [-530, -92, 13.6, 2.6], [-474, -64, 10.9, 2.8], [-424, -46, 9.5, 3.0], [-384, -12, 8.95, 3.2], [-358.5, -0.5, 4.3, 7.4, 4.5], [-345, 1.5, 4.24, 4.8], [-330, 3, 4.15, 4.0],
   [-284, 10, 3.9, 3.6], [-258, 48, 3.6, 3.4], [-212, 82, 3.2, 3.8], [-196, 134, 2.8, 4.2], [-158, 170, 2.45, 4.0],
   [-146, 224, 2.1, 4.2], [-114, 268, 1.8, 4.0], [-122, 322, 1.55, 4.6], [-112, 363, 1.42, 6.4], [-88, 404, 0.9, 4.4],
-  [-102, 452, 0.4, 4.4], [-78, 530, -0.2, 4.8],
+  [-102, 452, 0.4, 4.4], [-78, 530, -0.2, 4.8], [-110, 740, -1.0, 5.0], [-90, 1040, -2.0, 5.2],
 ];
 export const BRIDGE = { road: 'bachweg', x: -330, z: 3, length: 21 };
 export const FORD = { road: 'bachweg', x: -112, z: 363.4, length: 13, y: 1.26 }; // y: lane height, about 16 cm below the water level
@@ -105,7 +129,7 @@ export const FORD = { road: 'bachweg', x: -112, z: 363.4, length: 13, y: 1.26 };
 // The way out of the world: a steep, broken slope all around. It starts about `from` m from the centre (closer in the south and
 // west, farther out in the north and east where lanes come near), climbs about `rise` m with a mean slope of `slope` and wanders.
 // The car stalls on anything steeper than 0.6.
-export const RIM = { from: 440, east: 6, south: -11, rise: 18.5, slope: 1.35, wander: 13 };
+export const RIM = { from: 940, east: 10, south: -20, rise: 26, slope: 1.25, wander: 20 };
 
 // Room for mistakes: no trunk, stump or big stone closer than `room` m to the lane edge [road, x, z at the start, x, z at the end, room].
 export const RUNOFF = [['kammweg', -160, -382, -276, -382, 5]];
@@ -126,19 +150,27 @@ export const HILLS = [
   { x: 4, z: -74, h: 11, rx: 96, rz: 40 },     // rising ground behind the dark bush wall
   { x: -120, z: 80, h: -4, rx: 80, rz: 90 },
   { x: -52, z: 238, h: 5, rx: 40, rz: 60 },
+  { x: 0, z: -850, h: 42, rx: 520, rz: 140 },
+  { x: -700, z: -650, h: 34, rx: 220, rz: 220 },
+  { x: 700, z: -650, h: 32, rx: 220, rz: 220 },
+  { x: 700, z: 650, h: 20, rx: 240, rz: 220 },
+  { x: -700, z: 650, h: 22, rx: 240, rz: 220 },
+  { x: 0, z: 720, h: 10, rx: 420, rz: 130 },
+  { x: -920, z: -100, h: 26, rx: 160, rz: 260 },
+  { x: 920, z: 100, h: 22, rx: 160, rz: 260 },
 ];
 
 // Zones: soft ellipses [x, z, rx, rz, angle, strength]. Cedar and mixed forest fill everything else.
 export const ZONES = ['cedar', 'mixed', 'bamboo', 'clearing', 'creek', 'shrine', 'ridge', 'meadow', 'gravel'];
 export const ZONE_SHAPES = {
-  cedar: [[40, 58, 34, 74, 0, 3.2], [64, 130, 58, 170, 0, 1.6], [118, -8, 100, 44, -0.35, 1.3], [330, -170, 110, 90, 0, 1.4], [-300, -250, 120, 70, 0, 1.4], [-30, 420, 170, 60, 0, 1.2], [60, 22, 34, 34, 0, 1.6]],
-  mixed: [[-70, 40, 66, 130, 0, 1.7], [-140, -60, 130, 70, 0, 1.7], [0, -66, 90, 46, 0, 2], [-230, 270, 80, 90, 0, 1.4], [150, 120, 60, 80, 0, 0.9], [110, 350, 60, 44, 0, 1.2]],
-  bamboo: [[262, 318, 76, 42, 0.1, 6]],
-  clearing: [[-352, 166, 62, 74, 0.25, 6], [-318, 196, 40, 34, 0, 3]],
+  cedar: [[40, 58, 34, 74, 0, 3.2], [64, 130, 58, 170, 0, 1.6], [118, -8, 100, 44, -0.35, 1.3], [330, -170, 110, 90, 0, 1.4], [-300, -250, 120, 70, 0, 1.4], [-30, 420, 170, 60, 0, 1.2], [60, 22, 34, 34, 0, 1.6], [-700, -620, 180, 160, 0, 1.4], [650, -620, 180, 160, 0, 1.4], [-700, 620, 180, 160, 0, 1.4], [650, 620, 180, 160, 0, 1.4]],
+  mixed: [[-70, 40, 66, 130, 0, 1.7], [-140, -60, 130, 70, 0, 1.7], [0, -66, 90, 46, 0, 2], [-230, 270, 80, 90, 0, 1.4], [150, 120, 60, 80, 0, 0.9], [110, 350, 60, 44, 0, 1.2], [0, -680, 260, 140, 0, 1.5], [0, 700, 260, 140, 0, 1.5], [-680, 0, 140, 260, 0, 1.5], [680, 0, 140, 260, 0, 1.5]],
+  bamboo: [[262, 318, 76, 42, 0.1, 6], [680, 560, 90, 60, 0.2, 5]],
+  clearing: [[-352, 166, 62, 74, 0.25, 6], [-318, 196, 40, 34, 0, 3], [-720, 160, 70, 80, 0, 4], [720, -160, 70, 80, 0, 4]],
   shrine: [[296, 84, 74, 62, 0.35, 3.6]],
-  ridge: [[40, -384, 330, 44, 0, 4], [330, -352, 100, 44, 0.2, 3.4], [30, -330, 80, 48, 0, 3.2]],
-  meadow: [[106, 380, 92, 62, 0.15, 8], [58, 338, 46, 40, 0, 5], [-236, 292, 60, 44, -0.2, 4]],
-  gravel: [[-132, -164, 68, 56, 0.2, 8], [-196, -110, 44, 38, 0, 4], [-220, -100, 54, 60, 0.2, 5], [270, -338, 58, 38, 0.1, 4]],
+  ridge: [[40, -384, 330, 44, 0, 4], [330, -352, 100, 44, 0.2, 3.4], [30, -330, 80, 48, 0, 3.2], [0, -860, 480, 70, 0, 3]],
+  meadow: [[106, 380, 92, 62, 0.15, 8], [58, 338, 46, 40, 0, 5], [-236, 292, 60, 44, -0.2, 4], [-560, 660, 140, 90, 0.15, 6], [580, 660, 120, 80, -0.2, 5], [0, -740, 180, 70, 0, 5]],
+  gravel: [[-132, -164, 68, 56, 0.2, 8], [-196, -110, 44, 38, 0, 4], [-220, -100, 54, 60, 0.2, 5], [270, -338, 58, 38, 0.1, 4], [-620, -420, 100, 80, 0, 4], [760, 420, 90, 70, 0, 4]],
 };
 
 // Walls of tall broadleaf bushes: [road, x, z on the wanted side at the start, x, z at the end, depth in m].
@@ -149,7 +181,7 @@ export const BUSH_WALLS = [
 ];
 
 // Open views: trees stay away or stay low inside these ellipses [x, z, rx, rz, angle].
-export const VIEWS = [[92, -345, 84, 40, 0], [-346, 150, 52, 64, 0.2], [-30, -372, 46, 24, 0], [-156, 256, 20, 26, 0.3]];
+export const VIEWS = [[92, -345, 84, 40, 0], [-346, 150, 52, 64, 0.2], [-30, -372, 46, 24, 0], [-156, 256, 20, 26, 0.3], [-760, -640, 90, 50, 0], [760, 640, 90, 50, 0]];
 
 // Undergrowth accents of the reference scenes: fern slope right of the start lane, dry twigs and roots on its left [x, z, rx, rz, angle, strength].
 export const FERN_SPOTS = [[24, 52, 20, 52, 0, 2.6], [62, -10, 34, 12, -0.25, 1.8], [-26, 196, 14, 40, 0, 1.4], [346, -176, 20, 40, 0, 1.6], [-318, -262, 40, 18, 0, 1.6]];
@@ -171,6 +203,8 @@ export const BUILDINGS = [
   [90, 355, 7.2, 5.4, 4.1, -0.5],
   [130, 375, 6.4, 4.8, 3.8, 0.9],
   [-170, -195, 6.8, 5.0, 3.9, 2.3],
+  [-600, 670, 7.0, 5.2, 4.0, 0.4],
+  [640, 680, 6.6, 4.8, 3.9, -0.6],
 ];
 export const FENCES = [
   // [road, x, z on the wanted side at the start, x, z at the end, offset from the lane edge, type]

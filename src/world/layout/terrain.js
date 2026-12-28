@@ -6,7 +6,7 @@ import { erode } from './erosion.js';
 import { tileFbm } from './noise.js';
 import { rasterBand } from './roads.js';
 
-export const COARSE = 4, NC = WORLD / COARSE + 1, NF = WORLD + 1;
+export const COARSE = 8, NC = WORLD / COARSE + 1, NF = WORLD + 1;
 const BAND = 26;
 
 /** Mountain shapes before erosion. */
@@ -27,7 +27,7 @@ function macro(x, z) {
   for (const m of HILLS) { const d = ((wx - m.x) / m.rx) ** 2 + ((wz - m.z) / m.rz) ** 2; if (d < 4) h += m.h * Math.exp(-1.5 * d) * (1 - smoothstep(2.4, 4, d)); }
   // The world rises towards its border, that closes every view without a wall.
   const rim = Math.max(Math.abs(x), Math.abs(z));
-  h += 26 * smoothstep(425, 540, rim);
+  h += 26 * smoothstep(940, 1040, rim);
   const relief = 0.35 + 0.65 * smoothstep(10, 45, h);
   const ridged = 1 - Math.abs(2 * fbm2(x / 95 + 3, z / 95, 3, 73) - 1) * 2;
   return h + (ridged - 0.35) * 9 * relief + (fbm2(x / 60, z / 60, 3, 74) - 0.5) * 12 * relief;
@@ -92,11 +92,11 @@ function refine(c) {
   for (let k = 0; k < COARSE; k++) { const t = k / COARSE, t2 = t * t, t3 = t2 * t; w.push([(1 - 3 * t + 3 * t2 - t3) / 6, (4 - 6 * t2 + 3 * t3) / 6, (1 + 3 * t + 3 * t2 - 3 * t3) / 6, t3 / 6]); }
   const mid = new Float32Array(NC * NF), out = new Float32Array(NF * NF);
   for (let j = 0; j < NC; j++) for (let i = 0; i < NF; i++) {
-    const q = i >> 2, [a, b, d, e] = w[i & 3], r = j * NC;
+    const q = Math.floor(i / COARSE), [a, b, d, e] = w[i % COARSE], r = j * NC;
     mid[j * NF + i] = a * c[r + Math.max(0, q - 1)] + b * c[r + q] + d * c[r + Math.min(NC - 1, q + 1)] + e * c[r + Math.min(NC - 1, q + 2)];
   }
   for (let j = 0; j < NF; j++) {
-    const q = j >> 2, [a, b, d, e] = w[j & 3];
+    const q = Math.floor(j / COARSE), [a, b, d, e] = w[j % COARSE];
     const r0 = Math.max(0, q - 1) * NF, r1 = q * NF, r2 = Math.min(NC - 1, q + 1) * NF, r3 = Math.min(NC - 1, q + 2) * NF;
     for (let i = 0; i < NF; i++) out[j * NF + i] = a * mid[r0 + i] + b * mid[r1 + i] + d * mid[r2 + i] + e * mid[r3 + i];
   }

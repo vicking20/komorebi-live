@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { G } from './globals.js';
 import { LAYER } from './layers.js';
 import { Pool } from './pool.js';
+import { clamp } from './rng.js';
 
 const CELL = 16, HALF = 1024, GRID = (HALF * 2) / CELL, BLOCK = 4, REACH = CELL * 0.72; // covers -1024..1024. BLOCK x BLOCK cells are looked at together first
 class List { // the instances of one kind in one level, shared by all parts of the plant
@@ -68,7 +69,7 @@ export class Scatter {
   add(o) {
     if (this.stock) { this.stock.push(o); return null; }
     const src = o.instances, n = src.length / 8, kinds = o.kinds || [o], K = kinds.length, sp = { fade: 0.14, lodScale: true, ...o, n, K }, cells = new Map(), blocks = new Map(), kindOf = i => (K > 1 ? Math.floor(src[i * 8 + 7]) : 0);
-    for (let i = 0; i < n; i++) { const cx = Math.floor((src[i * 8] + HALF) / CELL), cz = Math.floor((src[i * 8 + 2] + HALF) / CELL), k = cz * GRID + cx; let c = cells.get(k); if (!c) cells.set(k, c = Array.from({ length: K }, () => [])); c[kindOf(i)].push(i); }
+    for (let i = 0; i < n; i++) { const cx = clamp(Math.floor((src[i * 8] + HALF) / CELL), 0, GRID - 1), cz = clamp(Math.floor((src[i * 8 + 2] + HALF) / CELL), 0, GRID - 1), k = cz * GRID + cx; let c = cells.get(k); if (!c) cells.set(k, c = Array.from({ length: K }, () => [])); c[kindOf(i)].push(i); }
     const sorted = sp.data = new Float32Array(n * 8), many = new Array(K).fill(0); let at = 0; sp.cells = [];
     for (const [k, sets] of cells) {
       const from = [at]; let y0 = 1e9, y1 = -1e9, ms = 0; sets.forEach((idx, j) => { for (const i of idx) { sorted.set(src.subarray(i * 8, i * 8 + 8), at * 8); y0 = Math.min(y0, src[i * 8 + 1]); y1 = Math.max(y1, src[i * 8 + 1]); ms = Math.max(ms, src[i * 8 + 3]); at++; } many[j] += idx.length; from.push(at); });

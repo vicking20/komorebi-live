@@ -2,7 +2,7 @@
 // texture and slides odd vertices onto the coarser grid before the level changes, so there are neither cracks nor pops.
 import * as THREE from 'three';
 
-const QUADS = 16, CELL = 0.5, LEVELS = 7; // level 0: 8 m patches with 0.5 m quads, level 6: 512 m patches with 32 m quads
+const QUADS = 16, CELL = 1, LEVELS = 7; // level 0: 16 m patches with 1 m quads, level 6: 1024 m patches with 64 m quads
 /** Height of the drawn triangles, not of the smooth texture between them: thin things that lie flat must not flicker through the ground. */
 export const ON_MESH = /* glsl */`
 float meshHeight(vec2 p){ ivec2 n=textureSize(uGroundTex,0)-1; vec2 g=(p-uGroundRect.xy)/uGroundRect.zw*vec2(n+1)-.5; ivec2 i=clamp(ivec2(floor(g)),ivec2(0),n-1); vec2 f=clamp(g-vec2(i),0.,1.);

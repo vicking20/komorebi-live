@@ -1,11 +1,11 @@
-// Ground textures as data. Texel (i, j) covers the point x = -512 + (i + 0.5) * cell, z = -512 + (j + 0.5) * cell.
+// Ground textures as data. Texel (i, j) covers the point x = -HALF + (i + 0.5) * cell, z = -HALF + (j + 0.5) * cell.
 import { clamp, smoothstep } from '../../core/rng.js';
 import { HALF, WORLD } from './design.js';
 import { tileFbm, tileNoise } from './noise.js';
 import { rasterBand, SURFACE } from './roads.js';
 import { NC, NF } from './terrain.js';
 
-export const MASK = 2048, MCELL = WORLD / MASK, EXTRA = 1024;
+export const MASK = 2048, MCELL = WORLD / MASK, EXTRA = WORLD, ECELL = WORLD / EXTRA;
 // Channel A of the roadmap: metres to the nearest lane edge, negative on the lane. d = a / 255 * 32 - 8.
 export const encodeEdge = e => clamp((e + 8) / 32) * 255 + 0.5;
 export const decodeEdge = a => a / 255 * 32 - 8;
@@ -52,7 +52,7 @@ export function buildMasks(roads, creek, terrain, zones, island, seed) {
       groundmap[q + 2] = groundmap[q + 2] * (1 - core * 0.85) + core * wash * 110;
       groundmap[q + 3] = Math.max(groundmap[q + 3] * (1 - core * 0.55), rut * 70 * (1 + broad[t]), core * wash * 255);
     });
-    rasterBand(r, 1, EXTRA, -HALF + 0.5, 9, (c, i, f, lat, d) => {
+    rasterBand(r, ECELL, EXTRA, -HALF + ECELL / 2, 9, (c, i, f, lat, d) => {
       const on = 1 - smoothstep(-0.4, 0.6, d - r.width[i] / 2);
       const crumbled = clamp(Math.round(i + patch[c & 0x3ffff] * 5), 0, r.n - 1); // the old asphalt ends in a ragged line
       if (r.surface[crumbled] === SURFACE.asphalt) extra[c * 4] = Math.max(extra[c * 4], on * 255);
@@ -66,7 +66,7 @@ export function buildMasks(roads, creek, terrain, zones, island, seed) {
     groundmap[q + 2] = Math.max(groundmap[q + 2], near * 235);
     groundmap[q + 3] = Math.max(groundmap[q + 3], near * 255);
   });
-  rasterBand(creek, 1, EXTRA, -HALF + 0.5, 6, (c, i, f, lat, d) => { extra[c * 4 + 2] = (1 - smoothstep(-0.5, 0.5, d - creek.width[i] / 2)) * 255; });
+  rasterBand(creek, ECELL, EXTRA, -HALF + ECELL / 2, 6, (c, i, f, lat, d) => { extra[c * 4 + 2] = (1 - smoothstep(-0.5, 0.5, d - creek.width[i] / 2)) * 255; });
   // Bright grass on the island of the hero junction.
   const reach = island.r + 5, texel = v => Math.floor((v + HALF) / MCELL);
   for (let j = texel(island.z - reach); j <= texel(island.z + reach); j++) for (let i = texel(island.x - reach * 1.4); i <= texel(island.x + reach * 1.4); i++) {
@@ -99,11 +99,11 @@ function paintGround(map, base, height, broad, patch, grain) {
   for (let j = 0; j < MASK; j++) {
     const gz = (j + 0.5) / ratio, r = Math.floor(gz), fz = gz - r;
     for (let k = 0; k < NC * 4; k++) line[k] = base[r * NC * 4 + k] * (1 - fz) + base[(r + 1) * NC * 4 + k] * fz;
-    const hz = (j >> 1) * NF;
+    const hz = j * NF;
     for (let i = 0; i < MASK; i++) {
       const gx = (i + 0.5) / ratio, c = Math.floor(gx), f = gx - c, p = c * 4, q = (j * MASK + i) * 4;
       const t = ((j & 511) << 9) | (i & 511), t2 = ((j >> 2 & 511) << 9) | (i >> 2 & 511);
-      const h = hz + (i >> 1), slope = Math.abs(height[h + 1] - height[h]) + Math.abs(height[h + NF] - height[h]);
+      const h = hz + i, slope = Math.abs(height[h + 1] - height[h]) + Math.abs(height[h + NF] - height[h]);
       const n = patch[t], b = broad[t2], g = grain[t];
       const steep = slope <= 0.55 ? 0 : slope >= 1.25 ? 1 : (slope - 0.55) / 0.7;
       const litter = line[p] + (line[p + 4] - line[p]) * f + n * 0.3 + b * 0.35 + g * 0.1 - steep * 0.45;
