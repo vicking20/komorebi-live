@@ -266,9 +266,13 @@ export function createStream(engine, core, terrain, assets, coreCrowns, variantC
   proxy.size = OUTER; proxy.half = OHALF; proxy.border = OHALF - 260;
   proxy.roads = [...core.roads, ...roadList];
   // Outside the loaded window, sample the exact same deterministic height the window will be built from, so a commit never steps the ground under the car.
-  const heightAt = (x, z) => x >= ground.x0 && x <= ground.x0 + N && z >= ground.z0 && z <= ground.z0 + N
-    ? terrain.heightAt(x, z)
-    : Math.abs(x) <= CORE && Math.abs(z) <= CORE ? core.heightAt(x, z) : outerHeight(core, roads, x, z);
+  const heightAt = (x, z) => {
+    const h = x >= ground.x0 && x <= ground.x0 + N && z >= ground.z0 && z <= ground.z0 + N
+      ? terrain.heightAt(x, z)
+      : Math.abs(x) <= CORE && Math.abs(z) <= CORE ? core.heightAt(x, z) : outerHeight(core, roads, x, z);
+    const d = Math.abs(x) <= CORE && Math.abs(z) <= CORE ? core.deckAt(x, z) : -Infinity;
+    return d > h ? d : h;
+  };
   proxy.heightAt = heightAt;
   proxy.terrainAt = heightAt;
   proxy.normalAt = (x, z, out = { x: 0, y: 1, z: 0 }) => {
