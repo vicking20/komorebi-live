@@ -65,6 +65,7 @@ export function createGame({ engine, world, car: car0, ghostCar: ghost0, audio, 
   const settings = () => ui.settings;
 
   const remotes = new Map();
+  const onLevel = engine.onLevel; engine.onLevel = q => { onLevel?.(q); for (const r of remotes.values()) r.car.setDetail?.(q.name); };
   const raceState = { route: '', sent: 0, accepted: [], declined: [], timer: 0, invite: null, board: null, rematch: null };
   let multiStatus = {}, sendT = 0, rankT = 0, raceStarting = false;
   const refreshInfo = () => ui.setInfo({ multi: { ...multiStatus, race: { route: raceState.route, sent: raceState.sent, accepted: raceState.accepted, declined: raceState.declined } } });
@@ -78,7 +79,7 @@ export function createGame({ engine, world, car: car0, ghostCar: ghost0, audio, 
       }
       r.target.x = p[0]; r.target.z = p[1]; r.target.heading = p[2]; r.at = g.time;
     },
-    onLeave: id => { const r = remotes.get(id); if (r) { engine.scene.remove(r.car.root); remotes.delete(id); } },
+    onLeave: id => { const r = remotes.get(id); if (r) { engine.removeMesh(r.car.root, true); remotes.delete(id); } },
     onInvite: m => {
       if (!multi.self || m.from === multi.self.id) return;
       const R = layout.routes.find(r => r.id === m.route) || layout.routes[0];
@@ -311,6 +312,12 @@ export function createGame({ engine, world, car: car0, ghostCar: ghost0, audio, 
       car.setDetail(engine.quality.name);
       if (fx?.setCar) fx.setCar(car.root);
       if (ghostCar?.root) { engine.removeMesh(ghostCar.root); ghostCar = createGhost(engine, carSet); }
+      for (const [rid, r] of remotes) {
+        const color = multi.peers.find(q => q.id === rid)?.color || '#b32c17';
+        engine.removeMesh(r.car.root, true);
+        r.car = createGhost(engine, carSet, color);
+        r.car.move(r.target, layout, 1);
+      }
       if (typeof window !== 'undefined') { window.__car = car; window.__ghostCar = ghostCar; }
       place(pos, st.speed);
       g.lastCount = 4;
@@ -357,7 +364,7 @@ export function createGame({ engine, world, car: car0, ghostCar: ghost0, audio, 
     car.update(st);
     if ((sendT -= dt) <= 0 && multi.active) { sendT = 0.08; multi.pose([st.pos[0], st.pos[2], heading(), st.speed]); }
     if ((rankT -= dt) <= 0 && driving && (g.multiRace || raceState.board)) { rankT = 0.5; ui.setInfo({ rank: liveRank() }); }
-    for (const r of remotes.values()) { const seen = g.mode === 'drive' && g.time - r.at < 4; r.car.root.visible = seen; if (seen) r.car.move(r.target, layout, dt); }
+    for (const r of remotes.values()) { const near = Math.hypot(r.target.x - st.pos[0], r.target.z - st.pos[2]) < 160; const seen = g.mode === 'drive' && g.time - r.at < 4 && near; r.car.root.visible = seen; if (seen) r.car.move(r.target, layout, dt); }
     if (ghostCar) { const gh = g.race?.best?.ghost, on = driving && g.kind === 'time' && gh && g.countdown === null && ghostPose(gh, g.race.time, gp); ghostCar.root.visible = !!on; if (on) ghostCar.pose(gp, layout, dt); }
 
     // camera

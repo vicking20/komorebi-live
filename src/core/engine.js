@@ -50,10 +50,10 @@ export class Engine {
   }
   add(geometry, set, flags) { const m = new THREE.Mesh(geometry, set.main); applyMaterial(m, set, flags); return this.addMesh(m); }
   addTransparent(obj) { obj.traverse(o => o.layers.set(LAYER.TRANSPARENT)); this.scene.add(obj); obj.updateMatrixWorld(true); return obj; }
-  removeMesh(mesh) {
+  removeMesh(mesh, keepGeometry = false) {
     if (!mesh) return;
     mesh.parent?.remove(mesh);
-    mesh.traverse(o => { if (!o.isMesh) return; const i = this.meshes.indexOf(o); if (i >= 0) this.meshes.splice(i, 1); o.geometry?.dispose?.(); });
+    mesh.traverse(o => { if (!o.isMesh) return; const i = this.meshes.indexOf(o); if (i >= 0) this.meshes.splice(i, 1); if (!keepGeometry) o.geometry?.dispose?.(); });
   }
   /** Everything of a quality level that can change while the game runs. */
   setLevel(name) {

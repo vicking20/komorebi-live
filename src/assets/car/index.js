@@ -9,11 +9,11 @@ import { createCarMaterials } from './materials.js';
 import { createDriverRig } from './fittings/rig.js';
 import { CAR } from './spec.js';
 
-const TINTS = { [0x7c7e82]: 'wool' };
+export const TINTS = { [0x7c7e82]: 'wool' };
 
 const clean = g => { const o = new THREE.BufferGeometry(); const src = g.index ? g : g; o.setAttribute('position', src.attributes.position); o.setAttribute('normal', src.attributes.normal); if (src.index) o.setIndex(src.index); return o.index ? o.toNonIndexed() && indexed(o) : indexed(o); };
 function indexed(g) { if (g.index) return g; const n = g.attributes.position.count, a = n > 65535 ? new Uint32Array(n) : new Uint16Array(n); for (let i = 0; i < n; i++) a[i] = i; g.setIndex(new THREE.BufferAttribute(a, 1)); return g; }
-const plain = g => { const f = a => a.array instanceof Float32Array && !a.isInterleavedBufferAttribute ? a : new THREE.BufferAttribute(Float32Array.from({ length: a.count * 3 }, (_, i) => a.getComponent(Math.floor(i / 3), i % 3)), 3); const o = clean(g); o.setAttribute('position', f(o.attributes.position)); o.setAttribute('normal', f(o.attributes.normal)); return o; };
+export const plain = g => { const f = a => a.array instanceof Float32Array && !a.isInterleavedBufferAttribute ? a : new THREE.BufferAttribute(Float32Array.from({ length: a.count * 3 }, (_, i) => a.getComponent(Math.floor(i / 3), i % 3)), 3); const o = clean(g); o.setAttribute('position', f(o.attributes.position)); o.setAttribute('normal', f(o.attributes.normal)); return o; };
 
 export function createCar(engine, set) {
   const { M, u } = createCarMaterials(engine), root = new THREE.Group(), body = new THREE.Group(); root.name = 'car'; root.add(body);

@@ -144,7 +144,12 @@ export function createUI(root, { store, onAction = () => {} } = {}) {
     setScope(inviteBox.childElementCount ? inviteBox.querySelector('button') : cur?.first);
   }
 
-  function setScope(first) { nav.setScope(cur ? (inviteBox.childElementCount ? [cur.el, inviteBox] : cur.el) : null, first); }
+  function setScope(first) {
+    const scope = [];
+    if (cur) scope.push(cur.el);
+    if (inviteBox.childElementCount) scope.push(inviteBox);
+    nav.setScope(scope.length ? scope : null, first);
+  }
 
   function toast(text, { kind, icon: ic } = {}) {
     if (kind === 'place') {
