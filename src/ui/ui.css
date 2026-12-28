@@ -547,7 +547,7 @@
   .go { bottom: var(--bottom); }
   .shelves { flex-direction: column; gap: 2rem; bottom: calc(var(--bottom) + 1rem); }
   .chips { max-width: 30rem; }
-  .chips[data-n="5"] .chip, .chips[data-n="8"] .chip { flex: 1; min-width: 0; }
+  .chips[data-n="5"] .chip, .chips[data-n="6"] .chip, .chips[data-n="8"] .chip, .chips[data-n="10"] .chip, .chips[data-n="14"] .chip, .chips[data-n="16"] .chip { flex: 1; min-width: 0; }
   .s-garage { background: linear-gradient(0deg, rgba(var(--ink), .84), rgba(var(--ink), .6) 28%, rgba(var(--ink), 0) 52%), linear-gradient(180deg, rgba(var(--ink), .66), rgba(var(--ink), 0) 30%); }
   .tabs { gap: 0; justify-content: space-between; width: min(34rem, 100vw - 2 * var(--edge)); }
   .sets { top: 10.5rem; }

@@ -238,7 +238,19 @@ export function createGame({ engine, world, car: car0, ghostCar: ghost0, audio, 
   function pause() { if (g.mode !== 'drive' || g.paused) return; g.paused = true; engine.post.reset = true; input.enable(false); ui.setScreen('pause', { mode: g.kind, name: g.race ? g.race.route.name : spot() }); }
   function resume() { g.paused = false; g.hudOff = false; g.photo = null; engine.post.settings.dof = null; engine.post.settings.exposure = 1; cams.orbit.roll = 0; ui.showHud(g.kind, { route: g.race?.route.id }); input.enable(true); engine.post.reset = true; }
   function resetCar() { const p = g.race ? g.race.resetPose() : nearestPose(); place(p); ui.toast('Back on the lane', { icon: 'reset' }); }
-  function nearestPose() { const r = layout.nearestRoad(st.pos[0], st.pos[2]); if (!r?.road) return home; const R = r.road, i = Math.max(0, Math.min(R.n - 1, Math.round(r.s / R.step))); const h = Math.atan2(R.tx[i], R.tz[i]), a = Math.abs(Math.atan2(Math.sin(h - heading()), Math.cos(h - heading()))); return { x: R.x[i], z: R.z[i], heading: a > Math.PI / 2 ? h + Math.PI : h }; }
+  function nearestPose() {
+    let r = layout.nearestRoad(st.pos[0], st.pos[2]), i = 0, R = r?.road;
+    if (!R) { // far from the outer lane grid: find the closest sample on any road instead of jumping home
+      let bd = Infinity;
+      for (const road of layout.roads) for (let k = 0; k < road.n; k += 2) {
+        const d = (road.x[k] - st.pos[0]) ** 2 + (road.z[k] - st.pos[2]) ** 2;
+        if (d < bd) { bd = d; R = road; i = k; }
+      }
+    } else i = Math.max(0, Math.min(R.n - 1, Math.round(r.s / R.step)));
+    if (!R) return home;
+    const h = Math.atan2(R.tx[i], R.tz[i]), a = Math.abs(Math.atan2(Math.sin(h - heading()), Math.cos(h - heading())));
+    return { x: R.x[i], z: R.z[i], heading: a > Math.PI / 2 ? h + Math.PI : h };
+  }
 
   function toMenu(to = 'menu') { return cut(async () => { g.mode = 'menu'; g.countdown = null; g.raceAt = 0; g.multiRace = false; g.rev = 0; g.race = null; g.kind = null; g.photo = null; g.paused = false; raceState.timer = 0; raceState.invite = null; raceState.rematch = null; ui.setInfo({ invite: null, standings: null, rank: null }); for (const r of remotes.values()) r.car.root.visible = false; world.gates?.hide(); ghostCar && (ghostCar.root.visible = false); engine.post.settings.dof = null; engine.post.settings.exposure = 1; atHome(to); input.enable(false); audio.oneShot('uiBack'); g.music('menu'); }); }
   const CAMS = { title: { yaw: 1.30, pitch: 0.44, dist: 9.4, fov: 42, shift: 0.1, auto: 0.006 }, menu: { yaw: 0.72, pitch: 0.075, dist: 5.6, fov: 44, shift: -1.15, auto: 0.02 }, garage: { yaw: 0.95, pitch: 0.12, dist: 5.4, fov: 42, shift: -0.95, auto: 0.09 }, routes: { yaw: 2.3, pitch: 0.16, dist: 7.4, fov: 44, shift: -1.2, auto: 0.02 }, conditions: { yaw: 2.75, pitch: 0.12, dist: 7.8, fov: 48, shift: -1.0, auto: 0.02 }, settings: { yaw: 0.72, pitch: 0.075, dist: 5.6, fov: 44, shift: -1.15, auto: 0.02 } };
@@ -307,10 +319,12 @@ export function createGame({ engine, world, car: car0, ghostCar: ghost0, audio, 
   }
   function applyGarage(p) {
     const id = CARS.some(x => x.id === p.car) ? p.car : (carSet?.id || 'hayate');
-    if (p.car && id !== carSet?.id) {
-      const pos = { x: st.pos[0], z: st.pos[2], heading: heading() };
+    const style = p.rimStyle || carSet?.rimStyle || 'kazakiri';
+    const swapped = (p.car && id !== carSet?.id) || (p.rimStyle && style !== carSet?.rimStyle);
+    if (swapped) {
+      const pos = { x: st.pos[0], z: st.pos[2], heading: heading() }, speed = 0, resetVehicle = id !== carSet?.id;
       engine.removeMesh(car.root);
-      carSet = buildCarSet(id);
+      carSet = buildCarSet(id, style);
       car = createCar(engine, carSet);
       car.setDetail(engine.quality.name);
       if (fx?.setCar) fx.setCar(car.root);
@@ -321,15 +335,17 @@ export function createGame({ engine, world, car: car0, ghostCar: ghost0, audio, 
         r.car = createGhost(engine, carSet, color);
         r.car.move(r.target, layout, 1);
       }
-      vehicle = createVehicle({ spec: carSpec(id), world: physWorld, tune: carTune(id) }); st = vehicle.state;
-      hud.redline = carTune(id).engine.redline; hud.rpmMax = hud.redline + 500;
-      applyAids();
+      if (resetVehicle) {
+        vehicle = createVehicle({ spec: carSpec(id), world: physWorld, tune: carTune(id) }); st = vehicle.state;
+        hud.redline = carTune(id).engine.redline; hud.rpmMax = hud.redline + 500;
+        applyAids();
+      }
       if (typeof window !== 'undefined') { window.__car = car; window.__ghostCar = ghostCar; }
-      place(pos, 0);
+      place(pos, speed);
       g.lastCount = 4;
     }
     const a = PAINTS.find(x => x.id === p.paint) || PAINTS[0], r = RIMS.find(x => x.id === p.rim) || RIMS[0];
-    car.setPaint(a); car.setRim(r.srgb); engine.post.reset = false;
+    car.setPaint(a); car.setRim(r.srgb); car.setRimStyle(style); engine.post.reset = false;
   }
 
   // places and lanterns
@@ -379,7 +395,7 @@ export function createGame({ engine, world, car: car0, ghostCar: ghost0, audio, 
     else { if (g.camTo) { const o = cams.orbit, k = 1 - Math.exp(-2.6 * dt); let dy = g.camTo.yaw - o.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); o.yaw += dy * k; for (const n of ['pitch', 'dist', 'fov', 'shift']) o[n] += (g.camTo[n] - (o[n] || 0)) * k; o.auto = g.camTo.auto; if (Math.abs(dy) < 0.01) g.camTo = null; } cams.show(dt, car.root, input.look); if (g.photo) cams.orbit.fov = g.photo.fov; }
     car.driver.visible = !(driving && cams.state.view === 'cockpit');
 
-    fx?.update(g.paused ? 0 : dt, cams.camera, st); world.update(cams.camera, dt, g.time);
+    fx?.update(g.paused ? 0 : dt, cams.camera, st); world.update(cams.camera, dt, g.time, st);
     const rpm = g.countdown === null ? st.rpm : 950 + g.rev * 6900; snd.rpm = rpm; snd.throttle = g.countdown === null ? st.throttle : g.rev; snd.gear = st.gear; snd.speed = Math.abs(st.speed); snd.impact = st.impact; snd.airborne = st.airborne; snd.cameraMode = !driving ? 'cinematic' : cams.state.view === 'cockpit' || cams.state.view === 'bonnet' ? 'cockpit' : 'chase'; snd.condition = g.cond; snd.impactKind = st.impactKind; { const w = world.creekNear(st.pos[0], st.pos[2]), m = cams.camera.matrixWorld.elements; snd.water = w.near; const dx = w.x - m[12], dz = w.z - m[14]; snd.waterPan = (dx * m[0] + dz * m[2]) / Math.max(4, Math.hypot(dx, dz)); } snd.rain = g.cond === 'rain' ? 1 : 0; snd.wind = G.uWind.value.z; snd.paused = g.paused; snd.forest = world.forestAt?.(st.pos[0], st.pos[2]) ?? 0.8; audio.update(dt, snd);
     if (g.mode === 'drive' && !g.paused) {
       hud.dots.length = 0;

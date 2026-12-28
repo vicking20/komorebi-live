@@ -12,11 +12,11 @@ float dirtMask(vec3 p,vec3 n){ // a clean car only carries fine dust along its l
 void addDirt(inout Surface s,vec3 p,vec3 n,float k){ float d=dirtMask(p,n)*k; s.albedo=mix(s.albedo,vec3(.115,.082,.055),d); s.metallic*=1.-d; s.roughness=mix(s.roughness,.92,d); s.clearcoat*=1.-min(1.,d*1.35); s.f0=mix(s.f0,.03,d); }
 `;
 export function createCarMaterials(engine, { hair = true } = {}) {
-  const u = { uDirt: { value: 0.35 }, uPaint: { value: new THREE.Color(0.012, 0.0175, 0.019) }, uFlake: { value: new THREE.Color(0.105, 0.13, 0.145) }, uRim: { value: new THREE.Color(0.215, 0.200, 0.190) }, uPaintMetal: { value: 0.8 }, uBrake: { value: 0 }, uLights: { value: 1 }, uEnv: engine.probe.uEnv };
+  const u = { uDirt: { value: 0.35 }, uPaint: { value: new THREE.Color(0.012, 0.0175, 0.019) }, uFlake: { value: new THREE.Color(0.105, 0.13, 0.145) }, uRim: { value: new THREE.Color(0.215, 0.200, 0.190) }, uPaintMetal: { value: 0.8 }, uBrake: { value: 0 }, uLights: { value: 1 }, uEnv: engine.probe.uEnv, uBlades: { value: 9 }, uSweep: { value: 0.46 } };
   const mk = (name, surface, o = {}) => createMaterial({
     name: 'car:' + name, dynamic: true, side: o.side || 'double', probe: false, blend: o.blend, shadow: o.shadow,
-    uniforms: { uDirt: u.uDirt, uPaint: u.uPaint, uFlake: u.uFlake, uRim: u.uRim, uPaintMetal: u.uPaintMetal, uBrake: u.uBrake, uLights: u.uLights, uEnv: u.uEnv },
-    uniformsGLSL: 'uniform vec3 uPaint,uFlake,uRim; uniform float uPaintMetal,uBrake,uLights; ', varyings: 'vec3 vOP; vec3 vON;', vertex: `void vertexObject(inout Vertex v){
+    uniforms: { uDirt: u.uDirt, uPaint: u.uPaint, uFlake: u.uFlake, uRim: u.uRim, uPaintMetal: u.uPaintMetal, uBrake: u.uBrake, uLights: u.uLights, uEnv: u.uEnv, uBlades: u.uBlades, uSweep: u.uSweep },
+    uniformsGLSL: 'uniform vec3 uPaint,uFlake,uRim; uniform float uPaintMetal,uBrake,uLights,uBlades,uSweep; ', varyings: 'vec3 vOP; vec3 vON;', vertex: `void vertexObject(inout Vertex v){
       // The corners of the tail are cut upwards behind the rear wheels, so the tyres are seen from the chase camera.
       if(v.pos.z<-1.78) v.pos.y+=.135*smoothstep(.64,.80,abs(v.pos.x))*smoothstep(-1.78,-2.06,v.pos.z)*smoothstep(.56,.24,v.pos.y);
       vOP=v.pos; vON=v.nrm; }` + (o.vertex || ''),
@@ -46,7 +46,7 @@ export function createCarMaterials(engine, { hair = true } = {}) {
     rim: simple('rim', 'mix(uRim,vec3(luma(uRim)),.3)*1.3', '.34', .85), // same metal as the wheels: gills, crest of the keel, knobs in the cabin
     // Satin lacquer in front, black in the depth, a little paler than the chosen tone, so that bronze stays metal and never turns orange. A share of plain diffuse colour keeps the blades readable in the shade of the forest.
     // Close up, fine etched barbs run from the quill of each blade to its edges (9 blades, swept by .46 rad, see fittings/wheel.js).
-    rimFace: mk('rimFace', 'void surface(inout Surface s){ float r=length(vOP.yz), w=r*(mod(atan(vOP.z,vOP.y)-.46*pow(clamp((r-.05)/.22,0.,1.1),1.5)+.34907,.69813)-.34907), q=(r-abs(w)*1.15)/.0042, barb=smoothstep(.25,.5,abs(fract(q)-.5))*(1.-smoothstep(.25,.6,fwidth(q)))*smoothstep(.0030,.0045,abs(w))*step(r,.262)*step(.07,r); vec3 c=uRim*2.2/(1.+1.4*uRim); c=mix(c,vec3(luma(c)),.42); s.albedo=c*mix(.55,1.,smoothstep(.05,.235,r))*(1.-.42*barb); s.metallic=.72; s.roughness=.32; float d=saturate(uDirt*.5*(vnoise3(vOP*24.)*.7+vnoise3(vOP*71.)*.5)-.16); s.albedo=mix(s.albedo,vec3(.10,.075,.052),d); s.roughness=mix(s.roughness,.85,d); s.metallic*=1.-d; }'),
+    rimFace: mk('rimFace', 'void surface(inout Surface s){ float r=length(vOP.yz), k=3.14159265/uBlades, w=r*(mod(atan(vOP.z,vOP.y)-uSweep*pow(clamp((r-.05)/.22,0.,1.1),1.5)+k,2.*k)-k), q=(r-abs(w)*1.15)/.0042, barb=smoothstep(.25,.5,abs(fract(q)-.5))*(1.-smoothstep(.25,.6,fwidth(q)))*smoothstep(.0030,.0045,abs(w))*step(r,.262)*step(.07,r); vec3 c=uRim*2.2/(1.+1.4*uRim); c=mix(c,vec3(luma(c)),.42); s.albedo=c*mix(.55,1.,smoothstep(.05,.235,r))*(1.-.42*barb); s.metallic=.72; s.roughness=.32; float d=saturate(uDirt*.5*(vnoise3(vOP*24.)*.7+vnoise3(vOP*71.)*.5)-.16); s.albedo=mix(s.albedo,vec3(.10,.075,.052),d); s.roughness=mix(s.roughness,.85,d); s.metallic*=1.-d; }'),
     rimDark: simple('rimDark', 'vec3(.008)+uRim*.02', '.62', 0, 's.f0=.025; s.ao=.35;'), // sits in the wheel arch, the probe does not know that
     glass: mk('glass', 'void surface(inout Surface s){ s.albedo=vec3(.01); s.roughness=.03; s.opacity=.34; }', { blend: true }),
     lens: mk('lens', 'void surface(inout Surface s){ s.albedo=vec3(.012,.013,.015); s.roughness=.02; s.opacity=.22; }', { blend: true }),

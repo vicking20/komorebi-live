@@ -5,6 +5,7 @@ export const STYLES = {
   c: { nose: 0, hood: 0, roof: 0, tail: 0, hips: 0, shoulder: 0, humpScale: 1, humpShift: 0, waist: 1 },
   d: { nose: -0.125, hood: -0.045, roof: -0.105, tail: 0.115, hips: 0.075, shoulder: 0.015, humpScale: 0.22, humpShift: 0.34, waist: 1.70 },
   e: { nose: 0.090, hood: 0.095, roof: 0.115, tail: 0.055, hips: 0.035, shoulder: 0.055, humpScale: 1.50, humpShift: -0.12, waist: 1.30 },
+  f: { nose: -0.015, hood: 0.020, roof: 0.010, tail: 0.030, hips: 0.045, shoulder: 0.035, humpScale: 0.15, humpShift: 0.20, waist: 1.20 },
 };
 
 export function deform(s, x, y, z) {

@@ -45,7 +45,7 @@ export function menu(ctx, { focus = 0 } = {}) {
     [MODES.free.name, () => ctx.go('conditions', { mode: 'free' }), l.total ? t('{0}. {1} of {2} lanterns found.', t(MODES.free.text), l.found, l.total) : t(MODES.free.text) + '.'],
     [MODES.time.name, () => ctx.go('routes', { mode: 'time' }), t(MODES.time.text) + '.'],
     [MODES.drift.name, () => ctx.go('routes', { mode: 'drift' }), t(MODES.drift.text) + '.'],
-    ['Garage', () => ctx.go('garage'), 'Paint and rims for your Hayate.'],
+    ['Garage', () => ctx.go('garage'), 'Cars, paint and rims.'],
     ['Multiplayer', () => ctx.emit('multiDrop'), 'Drop into the shared world and drive with others.'],
     ['Settings', () => ctx.go('settings'), 'Graphics, camera, sound and controls.'],
   ], line);

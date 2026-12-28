@@ -18,7 +18,7 @@ function raw(x, z) {
     if (d < 5) h += rh * Math.exp(-1.3 * d) * (1 - smoothstep(3, 5, d));
   }
   const far = Math.max(Math.abs(x), Math.abs(z));
-  h += 44 * smoothstep(3580, 4040, far) ** 2; // the distant rim closes the view without a wall nearby
+  h += 78 * smoothstep(3400, 4040, far) ** 2; // the distant rim closes the view without a wall nearby
   return h;
 }
 

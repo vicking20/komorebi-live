@@ -60,7 +60,7 @@ import { goBack } from './widgets.js';
 import { createNav } from './nav.js';
 import { createHud } from './hud.js';
 import { normalizeMap } from './map.js';
-import { SETTINGS, PAINTS, RIMS } from './data.js';
+import { SETTINGS, PAINTS, RIMS, RIM_STYLES } from './data.js';
 import { loading, title, menu, pause } from './screens/start.js';
 import { routes, conditions } from './screens/route.js';
 import { garage } from './screens/garage.js';
@@ -85,7 +85,7 @@ export function createUI(root, { store, onAction = () => {} } = {}) {
   const turnHint = () => h('div.rotate', {}, icon(ICONS.rotate), h('p', {}, 'Turn your device sideways'), h('button', { type: 'button', tabindex: '-1', onclick: () => hold(false) }, 'To the pause menu'));
   const ui = h('div.ui');
   const saved = db.get('settings'); if (saved && !saved.version) { saved.version = 2; saved.quality = { medium: 'auto', high: 'medium', ultra: 'high' }[saved.quality] ?? saved.quality; } // the first version had four levels, and each of them drew less
-  const prefs = { ...SETTINGS, ...saved }, car = { paint: PAINTS[0].id, rim: RIMS[0].id, car: 'hayate', ...db.get('garage') };
+  const prefs = { ...SETTINGS, ...saved }, car = { paint: PAINTS[0].id, rim: RIMS[0].id, rimStyle: RIM_STYLES[0].id, car: 'hayate', ...db.get('garage') };
   setLanguage(prefs.language);
   let turn = turnHint();
   let map = normalizeMap({}), cur = null, name = null, hudKind = null, leaving = null;

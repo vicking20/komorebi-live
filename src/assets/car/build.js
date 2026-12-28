@@ -4,6 +4,7 @@ import { buildBody as bodyB } from './b/build.js';
 import { buildBody as bodyC } from './c/build.js';
 import { buildBody as bodyD } from './d/build.js';
 import { buildBody as bodyE } from './e/build.js';
+import { buildBody as bodyF } from './f/build.js';
 import { buildWheels, buildInterior, buildDriver, buildSteeringWheel } from './fittings/build.js';
 import { CAR } from './spec.js';
 import { TUNE } from '../../game/vehicle/params.js';
@@ -47,19 +48,28 @@ export const CARS = [
       engine: { curve: [[0, 200], [1000, 370], [2000, 485], [3000, 560], [4000, 610], [5000, 630], [6000, 620], [7000, 585], [7800, 530], [8500, 450], [9000, 350]], redline: 7800 },
       steering: { lowSpeedAngle: 38 * DEG, keyRate: [6.8, 4.3] },
     } },
+  { id: 'kumo', name: 'Kumo C', body: bodyF,
+    spec: { mass: 1490, frontWeight: 0.49, cgHeight: 0.43 },
+    tune: {
+      body: { inertia: [2120, 2320, 625], dragArea: 0.80, downforceArea: 1.10 },
+      suspension: { spring: [21e3, 25e3], antiRoll: [9e3, 5e3] },
+      tyre: { mu: 1.02, muRear: 1.09 },
+      engine: { curve: [[0, 180], [1000, 335], [2000, 445], [3000, 520], [4000, 575], [5000, 615], [6000, 640], [7000, 635], [7800, 610], [8600, 560], [9200, 450]], redline: 8400 },
+      steering: { lowSpeedAngle: 35 * DEG, keyRate: [7.4, 4.8] },
+    } },
 ];
 
 const merge = (a, b) => { const o = Array.isArray(a) ? [...a] : { ...a }; for (const k in b) o[k] = b[k] && !Array.isArray(b[k]) && typeof b[k] === 'object' ? merge(o[k] || {}, b[k]) : b[k]; return o; };
 export const carSpec = id => merge(CAR, (CARS.find(c => c.id === id) || CARS[0]).spec);
 export const carTune = id => merge(TUNE, (CARS.find(c => c.id === id) || CARS[0]).tune);
 
-export function buildCarSet(id = 'hayate') {
+export function buildCarSet(id = 'hayate', rimStyle = 'kazakiri') {
   const car = CARS.find(c => c.id === id) || CARS[0];
-  return { id: car.id, name: car.name, body: car.body(), interior: buildInterior(), driver: buildDriver(), steeringWheel: buildSteeringWheel(), wheels: buildWheels() };
+  return { id: car.id, name: car.name, body: car.body(), interior: buildInterior(), driver: buildDriver(), steeringWheel: buildSteeringWheel(), wheels: buildWheels(rimStyle), rimStyle };
 }
 /** For the viewer: everything in its rest position. */
-export function buildCar(id = 'hayate') {
-  const s = buildCarSet(id), [x, y, z] = s.steeringWheel.pivot;
+export function buildCar(id = 'hayate', rimStyle = 'kazakiri') {
+  const s = buildCarSet(id, rimStyle), [x, y, z] = s.steeringWheel.pivot;
   const steering = s.steeringWheel.parts.map(p => ({ ...p, geometry: p.geometry.clone().translate(x, y, z) }));
   return { parts: [...s.body, ...s.interior, ...s.driver, ...steering], wheels: s.wheels.map(w => ({ position: w.position, parts: [...w.spin, ...w.fixed] })) };
 }

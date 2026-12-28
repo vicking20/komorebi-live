@@ -5,7 +5,12 @@ import { CAR } from '../spec.js';
 import { TAU, len, clamp, lerp, smooth, vec, mesh, merge, part, move, mirrorX, surf, outline, curve2, lathe, rbox, turned, tube, sdfMesh, smin, smax, box3, lettering, textWidth } from './geo.js';
 import { emblem } from './emblem.js';
 
-const SEG = 80, BLADES = 9, SWEEP = 0.46; // SWEEP: how far the tip of a blade runs ahead of its root, in radians. The rim lacquer in materials.js uses both numbers too.
+const SEG = 80;
+export const RIM_STYLE_DEFS = {
+  kazakiri: { blades: 9, sweep: 0.46, width: 1.0 },
+  tsuru: { blades: 5, sweep: 0.10, width: 1.55 },
+  kagome: { blades: 12, sweep: 0.28, width: 0.55 },
+};
 const polar = (x, r, t) => [x, r * Math.cos(t), r * Math.sin(t)];
 
 function dims(axle) {
@@ -27,8 +32,8 @@ function rim(d) {
 }
 
 // One flight feather. Its root lies on +Y and it bends in the direction of rotation, which is the same on both sides of the car, so left and right wheels mirror each other.
-const sweep = r => SWEEP * clamp((r - 0.05) / 0.22, 0, 1.1) ** 1.5;
-function blade(d) {
+const sweep = (r, S) => S.sweep * clamp((r - 0.05) / 0.22, 0, 1.1) ** 1.5;
+function blade(d, S) {
   const r0 = 0.040, rl = d.rim - 0.008, H = d.hub, top = d.lip - 0.004;
   const s = r => clamp((r - r0) / (rl - r0), 0, 1.05);
   const ridgeX = r => lerp(H, top, s(r) ** 1.4);
@@ -37,16 +42,16 @@ function blade(d) {
   const line = (w, x) => ({ w, x });
   // Every line of the blade: (radius, radius where it meets the barrel) -> offset from the quill along the circle (positive runs ahead) and depth.
   // The trailing vane falls away from the quill, so that both vanes catch different light.
-  const lead = (r, e) => { const k = s(r); return line(lerp(0.0072, 0.0165, k ** 1.2) + flare(r, e, 0.009), ridgeX(r) - lerp(0.0012, 0.0036, k) + 0.002 * cove(k)); };
-  const trail = (r, e) => { const k = s(r); return line(-lerp(0.0078, 0.0440, k ** 1.35) - flare(r, e, 0.012), ridgeX(r) - lerp(0.0014, 0.0165, k ** 1.2) + 0.004 * cove(k)); };
+  const lead = (r, e) => { const k = s(r); return line((lerp(0.0072, 0.0165, k ** 1.2) + flare(r, e, 0.009)) * S.width, ridgeX(r) - lerp(0.0012, 0.0036, k) + 0.002 * cove(k)); };
+  const trail = (r, e) => { const k = s(r); return line(-(lerp(0.0078, 0.0440, k ** 1.35) + flare(r, e, 0.012)) * S.width, ridgeX(r) - lerp(0.0014, 0.0165, k ** 1.2) + 0.004 * cove(k)); };
   const quill = (side, up) => r => { const k = s(r), h = 0.0042 * (1 - smooth(0.72, 1, k)); return line(side * lerp(0.0036, 0.0021, k) * (up ? 0.5 : 1), ridgeX(r) + (up ? h : 0)); };
   const backX = r => ridgeX(r) - lerp(0.026, 0.042, s(r)), Lb = (r, e) => line(lead(r, 1).w * 0.80 + flare(r, e, 0.003), backX(r)), Tb = (r, e) => line(trail(r, 1).w * 0.80 - flare(r, e, 0.003), backX(r));
   // All edges end in a small fillet that fades towards the back. Every line runs from under the lock ring to just inside the barrel wall at its own depth.
-  const at = (f, t) => { let end = d.rim - 0.015; for (let q = 0; q < 3; q++) end = barrel(d, f(end, end).x); const r = lerp(r0, end + 0.0010, 0.12 * t + 0.88 * (1 - (1 - t) ** 1.8)), p = f(r, end); return polar(p.x, r, sweep(r) + p.w / r); };
+  const at = (f, t) => { let end = d.rim - 0.015; for (let q = 0; q < 3; q++) end = barrel(d, f(end, end).x); const r = lerp(r0, end + 0.0010, 0.12 * t + 0.88 * (1 - (1 - t) ** 1.8)), p = f(r, end); return polar(p.x, r, sweep(r, S) + p.w / r); };
   const shift = (f, dw, dx) => (r, e) => { const q = f(r, e); return line(q.w + dw, q.x + dx); }, B = 0.0015; // bevel along both edges
   const Lo = shift(lead, 0, -B), L1 = shift(lead, -B, 0), To = shift(trail, 0, -B), T1 = shift(trail, B, 0), Qa = quill(1, 0), Qb = quill(1, 1), Qc = quill(-1, 1), Qd = quill(-1, 0);
   // A straight chord between two edges would lift off the round wall, so every point keeps its radius and the end row is put on the wall.
-  const N = 15, outward = { away: p => [p[0] - 1, p[1], p[2]] }, side = { away: p => { const r = len(p[1], p[2]); return polar(backX(Math.min(d.rim, r)) - 0.02, r, sweep(r) - 0.004 / r); } };
+  const N = 15, outward = { away: p => [p[0] - 1, p[1], p[2]] }, side = { away: p => { const r = len(p[1], p[2]); return polar(backX(Math.min(d.rim, r)) - 0.02, r, sweep(r, S) - 0.004 / r); } };
   const strip = (f, g, nu, hollow = 0, look = outward) => {
     const row = (a, b, u, t) => { const q = vec.mix(a, b, u); q[0] -= 4 * u * (1 - u) * hollow * (0.35 + 0.65 * t); return { q, r: lerp(len(a[1], a[2]), len(b[1], b[2]), u) }; };
     const a1 = at(f, 1), b1 = at(g, 1), miss = u => { const { q, r } = row(a1, b1, u, 1); return barrel(d, q[0]) + 0.0010 - r; };
@@ -58,16 +63,16 @@ function blade(d) {
   };
 }
 
-function hub(d, ridgeX) {
+function hub(d, ridgeX, S) {
   const faceX = r => ridgeX(r) - 0.0052, stem = d.discX + 0.041 - d.hub + 0.0052; // the stem reaches back to the bell of the disc
-  const lobe = t => 0.0655 + 0.0040 * (0.5 - 0.5 * Math.cos(BLADES * t)), rows = [0.038, 0.045, 0.056, 1, 1.03, 1.05, 1.04, 1.0, 0.96];
+  const lobe = t => 0.0655 + 0.0040 * (0.5 - 0.5 * Math.cos(S.blades * t)), rows = [0.038, 0.045, 0.056, 1, 1.03, 1.05, 1.04, 1.0, 0.96];
   const dx = [0, 0, 0, 0, -0.0008, -0.0035, -0.012, -0.022, stem], shell = (from, to) => surf((u, v) => {
     const t = u * TAU, k = lerp(from, to, v), i = Math.min(to - 1, Math.floor(k)), f = k - i, R = j => rows[j] < 0.5 ? rows[j] : lobe(t) * rows[j];
     const r = lerp(R(i), R(i + 1), f); return polar(faceX(Math.min(r, 0.07)) + lerp(dx[i], dx[i + 1], f), r, t);
   }, 72, to - from, { closeU: true, away: [-0.05, 0, 0], eps: 0.02 });
   // Central lock ring with a notch for each blade.
   const ring = [[0.0030, 0.0334, 0], [0.0036, 0.0350, 0], [0.0036, 0.0420, 0.6], [0.0024, 0.0446, 1], [-0.0090, 0.0450, 1]], X = d.hub;
-  const lock = surf((u, v) => { const t = u * TAU, k = v * (ring.length - 1), i = Math.min(ring.length - 2, Math.floor(k)), q = vec.mix(ring[i], ring[i + 1], k - i); return polar(X + q[0], q[1] - 0.0042 * q[2] * smooth(0.45, 0.95, -Math.cos(BLADES * t)), t); }, 72, ring.length - 1, { closeU: true, away: [X - 0.03, 0, 0], eps: 0.02 });
+  const lock = surf((u, v) => { const t = u * TAU, k = v * (ring.length - 1), i = Math.min(ring.length - 2, Math.floor(k)), q = vec.mix(ring[i], ring[i + 1], k - i); return polar(X + q[0], q[1] - 0.0042 * q[2] * smooth(0.45, 0.95, -Math.cos(S.blades * t)), t); }, 72, ring.length - 1, { closeU: true, away: [X - 0.03, 0, 0], eps: 0.02 });
   return { face: shell(0, 5), side: shell(5, rows.length - 1), lock };
 }
 
@@ -194,23 +199,25 @@ function caliperText(c, side) {
 
 /* ---------- assembly ---------- */
 const cache = new Map();
-function base(axle) {
-  if (cache.has(axle)) return cache.get(axle);
-  const d = dims(axle), R = rim(d), s = blade(d), h = hub(d, s.ridgeX), c = cap(d), t = tyre(d), b = brakeDisc(d), k = caliper(d), dark = [], silver = [];
-  for (let q = 0; q < BLADES; q++) { const a = q * TAU / BLADES; for (const m of s.dark) dark.push(move(m, [0, 0, 0], [a, 0, 0])); for (const m of s.face) silver.push(move(m, [0, 0, 0], [a, 0, 0])); }
-  const va = SWEEP + TAU / BLADES * 0.45, vr = barrel(d, d.lip - 0.03), valve = turned([[-0.004, 0.0052], [0.006, 0.0052, 0.001], [0.007, 0.0034], [0.019, 0.0034, 0.0004], [0.019, 0.0044], [0.029, 0.0044, 0.001], [0.029, 0.0001]], 10, polar(d.lip - 0.032, vr, va), polar(0.55, -0.83, va));
+function base(axle, id) {
+  const key = axle + ':' + id;
+  if (cache.has(key)) return cache.get(key);
+  const S = RIM_STYLE_DEFS[id] || RIM_STYLE_DEFS.kazakiri;
+  const d = dims(axle), R = rim(d), s = blade(d, S), h = hub(d, s.ridgeX, S), c = cap(d), t = tyre(d), b = brakeDisc(d), k = caliper(d), dark = [], silver = [];
+  for (let q = 0; q < S.blades; q++) { const a = q * TAU / S.blades; for (const m of s.dark) dark.push(move(m, [0, 0, 0], [a, 0, 0])); for (const m of s.face) silver.push(move(m, [0, 0, 0], [a, 0, 0])); }
+  const va = S.sweep + TAU / S.blades * 0.45, vr = barrel(d, d.lip - 0.03), valve = turned([[-0.004, 0.0052], [0.006, 0.0052, 0.001], [0.007, 0.0034], [0.019, 0.0034, 0.0004], [0.019, 0.0044], [0.029, 0.0044, 0.001], [0.029, 0.0001]], 10, polar(d.lip - 0.032, vr, va), polar(0.55, -0.83, va));
   // Dust shield behind the disc, closed on both sides so that nobody looks through the wheel from the back.
   const plate = dx => [[-0.026, 0.03, 1, 0], [-0.026, 0.21, 1, 0], [-0.018, 0.226, 0.7, -0.7]].map(([x, r, na, nb]) => ({ a: d.discX + x + dx, b: r, na, nb }));
   const shield = merge(lathe(plate(0), 40), lathe(plate(-0.0015), 40, { flip: true }));
   const res = { d, t, k, spin: [['rim-face', 'rimFace', [R.face, silver, h.face]], ['rim-dark', 'rimDark', [R.dark, dark, h.side]], ['cap-ring', 'chrome', [c.ring]], ['hub-steel', 'steel', [h.lock, b.pins]], ['hub-black', 'dark', [b.slot]], ['valve', 'blackPlastic', [valve]],
     ['cap', 'enamel', [c.field]], ['tyre', 'rubber', [t.carcass, t.tread]], ['disc', 'disc', [b.face]], ['disc-bell', 'blackPlastic', [b.bell]]].map(([n, m, g]) => [n, m, merge(g)]),
     capMark: c.mark, fixed: [['caliper', 'caliper', merge(k.body)], ['caliper-steel', 'steel', merge(k.steel)], ['brake-dark', 'dark', merge(k.pads, shield)]] };
-  cache.set(axle, res); return res;
+  cache.set(key, res); return res;
 }
 
 // side: +1 left, -1 right. axle: 'front' | 'rear'. spin turns with the wheel, fixed only follows steering and suspension.
-export function buildWheel(side = 1, axle = 'front') {
-  const b = base(axle), M = side > 0 ? m => m : mirrorX, make = ([n, m, g]) => part(`wheel-${n}`, m, M(g));
+export function buildWheel(side = 1, axle = 'front', style = 'kazakiri') {
+  const b = base(axle, style), M = side > 0 ? m => m : mirrorX, make = ([n, m, g]) => part(`wheel-${n}`, m, M(g));
   const [text, ribs] = sidewallText(b.d, b.t.sideAt, side);
   const spin = [...b.spin.map(make), make(['tyre-text', 'cloth', merge(text)]), make(['tyre-ribs', 'rubber', ribs]), make(['cap-mark', 'emblem', side > 0 ? b.capMark : mirrorZ(b.capMark)])];
   const fixed = [...b.fixed.map(make), make(['caliper-text', 'emblem', caliperText(b.k, side)])];

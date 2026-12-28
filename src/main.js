@@ -23,7 +23,7 @@ async function boot() {
   const engine = new Engine(canvas, { quality: level }), quality = createQuality(engine, canvas); quality.resize(); addEventListener('resize', () => quality.resize());
   const world = await createWorld(engine, (p, l) => step(p * 0.86, l));
   step(0.88, 'The car'); await new Promise(r => setTimeout(r, 0));
-  const garage0 = { paint: 'indigo', rim: 'bronze', car: 'hayate', ...(store.get('garage') || {}) };
+  const garage0 = { paint: 'indigo', rim: 'bronze', car: 'hayate', rimStyle: 'kazakiri', ...(store.get('garage') || {}) };
   const set = buildCarSet(garage0.car), car = createCar(engine, set), ghostCar = createGhost(engine, set), audio = createAudio(), fx = createFx(engine, world.layout); fx.setCar(car.root);
   {
     const m = world.terrain.uniforms.uMaskTex.value.image.data, B = 2048 * 2048 * 4;

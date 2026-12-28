@@ -103,7 +103,7 @@ export async function createWorld(engine, progress = () => {}) {
   const home = { x: 2.2, z: 40, heading: Math.PI }, world = {
     layout: stream.proxy, stream, terrain, props, gates, home, freeStart: onLane(layout, 5, 92, Math.PI),
     medals: Object.fromEntries(layout.routes.map(r => [r.id, medals(r)])),
-    update(camera, dt, t) { stream.update(camera.position.x, camera.position.z); terrain.update(camera, dt); props.update?.(dt, { time: t, camera }); },
+    update(camera, dt, t, car) { stream.update(camera.position.x, camera.position.z, car?.vel?.[0] || 0, car?.vel?.[2] || 0); terrain.update(camera, dt); props.update?.(dt, { time: t, camera }); },
     setNight(v) { props.setNight?.(v); },
     /** fraction of the way from a to b that is free of ground and trunks */
     collideCamera: (() => { const o = {}; return (a, b) => { const n = 5; for (let i = 2; i <= n; i++) { const k = i / n, x = a.x + (b.x - a.x) * k, z = a.z + (b.z - a.z) * k, h = stream.proxy.collide(x, z, 0.16, o); if (h && h.depth > 0 && terrain.heightAt(x, z) + 5 > a.y) return Math.max(0.42, k - 0.24); } return 1; }; })(),

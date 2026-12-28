@@ -9,9 +9,8 @@ import { rasterBand, SURFACE } from './layout/roads.js';
 import { outerGround, outerHeight, outerPlants, outerRoads, OHALF, OUTER, CORE } from './layout/outer.js';
 import { SURFACES } from './layout.js';
 
-const N = 2048, HALF = N / 2, NF = N + 1, LN = N / 2, SHIFT = 256, BYTES = N * N * 4;
-const TILE = 8, TILES = N / TILE, MAXC = OHALF - HALF;
-const yieldFrame = () => new Promise(r => setTimeout(r, 0));
+const N = 2048, HALF = N / 2, NF = N + 1, LN = N / 2, SHIFT = 512, BYTES = N * N * 4;
+const TILE = 8, TILES = N / TILE, MAXC = OHALF - HALF, LOOK = 5;
 const by = (list, ...names) => list.filter(v => names.some(n => v.name.startsWith(n)));
 
 /** Adds one offscreen instance of every plant variant while scatter.collect() is open, so they join the core's families. */
@@ -87,7 +86,6 @@ export function createStream(engine, core, terrain, assets, coreCrowns, variantC
   const maskArr = maskTex.image.data, extraArr = extraTex.image.data, laneArr = laneTex.image.data;
   const coreExtra = new Uint8Array(extraArr), coreMask = core.masks;
   const scratch = { nearest: new Int32Array(TILES * TILES), dist: new Float32Array(TILES * TILES) };
-  // The four gate lanes cross the last 160 m of the core, where core plants and trunks have to give way.
   const gateMask = new Uint8Array((CORE / 2) * (CORE / 2)), GATE = CORE / 2;
   for (const r of roadList) if (r.kind === 'gate') for (let i = 0; i < r.n; i++) {
     const ci = ((r.x[i] + CORE) / 4) | 0, cj = ((r.z[i] + CORE) / 4) | 0;
@@ -96,7 +94,6 @@ export function createStream(engine, core, terrain, assets, coreCrowns, variantC
   const inGate = (x, z) => { const i = ((x + CORE) / 4) | 0, j = ((z + CORE) / 4) | 0; return i >= 0 && i < GATE && j >= 0 && j < GATE && gateMask[j * GATE + i] === 1; };
   terrain.debris.half = OHALF; terrain.debris.carpet.half = OHALF;
 
-  // The debris and carpet sample the same masks the GPU sees, now from the moving window.
   const maskAt = (x, z, out) => {
     const i = clamp(Math.floor(x - ground.x0), 0, N - 1), j = clamp(Math.floor(z - ground.z0), 0, N - 1), k = (j * N + i) * 4;
     out.core = maskArr[k] / 255; out.rim = maskArr[k + 1] / 255; out.rut = maskArr[k + 2] / 255; out.edge = maskArr[k + 3] / 255 * 32 - 8;
@@ -107,10 +104,8 @@ export function createStream(engine, core, terrain, assets, coreCrowns, variantC
   terrain.debris.maskAt = terrain.debris.carpet.maskAt = maskAt;
   terrain.debris.waterAt = waterAt;
 
-  /** Paints a window-aligned 1 m mask, copying core texels verbatim where the window overlaps the core. */
-  function makePainter(x0, z0) {
-    const hit = {}, edge = new Float32Array(N * N).fill(99), owner = new Int16Array(N * N).fill(-1);
-    const bounds = { x0, z0 };
+  /** Paints the 1 m masks. Only `fresh(i, j)` cells are computed; the rest are copied from the previous window. */
+  function makePainter(x0, z0, fresh) {
     const ci0 = Math.max(0, -CORE - x0), ci1 = Math.min(N, CORE - x0 + 1), cj0 = Math.max(0, -CORE - z0), cj1 = Math.min(N, CORE - z0 + 1);
     const inCoreCol = i => i >= ci0 && i < ci1, inCoreRow = j => j >= cj0 && j < cj1;
 
@@ -118,6 +113,7 @@ export function createStream(engine, core, terrain, assets, coreCrowns, variantC
       for (let j = j0; j < j1; j++) {
         const z = z0 + j + 0.5, inRow = inCoreRow(j), tRow = (j & 511) << 9, tRow2 = ((j >> 2) & 511) << 9;
         for (let i = 0; i < N; i++) {
+          if (!fresh(i, j)) continue;
           const c = j * N + i, q = c * 4;
           if (inRow && inCoreCol(i)) {
             const m = ((j + z0 + CORE) * N + (i + x0 + CORE)) * 4;
@@ -141,43 +137,7 @@ export function createStream(engine, core, terrain, assets, coreCrowns, variantC
       }
     }
 
-    function paintRoads(roadmap, groundmap, extra) {
-      edge.fill(99); owner.fill(-1);
-      for (const r of roadList) rasterBand(r, 1, N, x0 + 0.5, 28, (c, si, f, lat, d) => {
-        const j = (c / N) | 0, i = c % N, coreHere = inCoreRow(j) && inCoreCol(i);
-        if (coreHere && r.kind !== 'gate') return;
-        const e = d - r.width[si] / 2, ce = coreHere ? coreMask.roadmap[c * 4 + 3] / 255 * 32 - 8 : 99;
-        if (e >= edge[c] || e >= ce) return;
-        edge[c] = e; owner[c] = r.index; roadmap[c * 4 + 3] = encodeEdge(e);
-      }, bounds, scratch);
-      for (const r of roadList) rasterBand(r, 1, N, x0 + 0.5, 8, (c, si, f, lat, d) => {
-        if (owner[c] !== r.index || r.open[si]) return;
-        const j = (c / N) | 0, i = c % N;
-        if (inCoreRow(j) && inCoreCol(i) && r.kind !== 'gate') return;
-        const e = d - r.width[si] / 2, t = ((j & 511) << 9) | (i & 511), q = c * 4, surf = r.surface[si];
-        const rough = surf === SURFACE.asphalt ? 0.12 : 0.55;
-        const en = e + patch[t] * rough + grain[t] * rough * 0.45;
-        const core = 1 - smoothstep(-0.55, 0.35, en);
-        const rim = smoothstep(-1.3, -0.1, en) * (1 - smoothstep(0.5, 2.1, en + broad[t]));
-        const at = r.s[si], wander = 0.3 * Math.sin(at / 21 + r.index) + 0.14 * Math.sin(at / 8.3) + r.curvature[si] * 9;
-        const track = Math.abs(lat - wander) - 0.84, wear = 0.62 + 0.38 * Math.sin(at / 31 + r.index * 2) * Math.sin(at / 13);
-        const rut = surf === SURFACE.dirt ? Math.exp(-((track / 0.32) ** 2)) * wear * core : 0;
-        roadmap[q] = core * 255; roadmap[q + 1] = rim * 255; roadmap[q + 2] = rut * 255;
-        const drift = Math.exp(-(((e - 0.7) / (e < 0.7 ? 2.3 : 1.5)) ** 2)), mid = Math.exp(-(((lat - wander) / 0.42) ** 2));
-        const laneLitter = clamp(0.1 + patch[t] * 0.5 + drift * 0.75 + mid * 0.16 - rut * 0.4);
-        const laneMoss = clamp(mid * 0.18 * (0.7 + broad[t] * 1.2) - rut);
-        const lit = groundmap[q] / 255, mos = groundmap[q + 1] / 255;
-        groundmap[q] = clamp(lit * (1 - core) + laneLitter * core + drift * 0.3 * (1 - core)) * 255;
-        groundmap[q + 1] = clamp(mos * (1 - core) * (1 - drift * 0.35) + laneMoss * core) * 255;
-        groundmap[q + 2] = groundmap[q + 2] * (1 - core * 0.85);
-        groundmap[q + 3] = Math.max(groundmap[q + 3] * (1 - core * 0.55), rut * 70 * (1 + broad[t]));
-        if (r.paved) {
-          const on = 1 - smoothstep(-0.4, 0.6, e), crumbled = clamp(Math.round(si + patch[t] * 5), 0, r.n - 1);
-          if (r.surface[crumbled] === SURFACE.asphalt) extra[q] = Math.max(extra[q], on * 255);
-        }
-      }, bounds, scratch);
-    }
-    return { ci0, ci1, cj0, cj1, baseGround, paintRoads };
+    return { inCoreCol, inCoreRow, baseGround };
   }
 
   const emptyPlants = () => ({ trees: [], treeSpecies: [], shrubs: [], ferns: [], grass: [], rocks: [], colliders: [] });
@@ -213,68 +173,97 @@ export function createStream(engine, core, terrain, assets, coreCrowns, variantC
     return arrays.map(a => new Float32Array(a));
   }
 
-  async function build(x0, z0) {
+  /** Builds one window in small time-sliced steps, copying the overlapping 3/4 from `src` and computing only the new strip. */
+  function createJob(x0, z0, src) {
+    const dx = x0 - src.x0, dz = z0 - src.z0;
+    const hi0 = Math.max(0, dx), hi1 = Math.min(NF, NF + dx), hj0 = Math.max(0, dz), hj1 = Math.min(NF, NF + dz);
+    const di0 = Math.max(0, dx), di1 = Math.min(N, N + dx), dj0 = Math.max(0, dz), dj1 = Math.min(N, N + dz);
+    const freshH = (i, j) => i < hi0 || i >= hi1 || j < hj0 || j >= hj1;
+    const fresh = (i, j) => i < di0 || i >= di1 || j < dj0 || j >= dj1;
     const height = new Float32Array(NF * NF), roadmap = new Uint8Array(BYTES), groundmap = new Uint8Array(BYTES), extra = new Uint8Array(BYTES);
-    const painter = makePainter(x0, z0), hit = {};
+    const painter = makePainter(x0, z0, fresh), hit = {};
+    const plants = emptyPlants(), crowns = [], steps = [], edge = new Uint8Array(LN * LN);
+    const edgeArr = new Float32Array(N * N).fill(99), ownerArr = new Int16Array(N * N).fill(-1);
     const ci0 = Math.max(0, -CORE - x0), ci1 = Math.min(NF, CORE - x0 + 1), cj0 = Math.max(0, -CORE - z0), cj1 = Math.min(NF, CORE - z0 + 1);
-    for (let y = 0; y < NF; y += 64) {
-      const y1 = Math.min(NF, y + 64), inRow = y >= cj0 && y < cj1, row = inRow ? (z0 + y + CORE) * NF : 0;
-      for (let j = y; j < y1; j++) {
-        const k = j * NF, r = inRow ? (z0 + j + CORE) * NF : 0;
-        for (let x = 0; x < NF; x++) height[k + x] = inRow && x >= ci0 && x < ci1 ? core.height[r + x + x0 + CORE] : outerHeight(core, roads, x0 + x, z0 + j, hit);
-      }
-      await yieldFrame();
-    }
-    for (let j = 0; j < N; j += 128) { painter.baseGround(roadmap, groundmap, extra, height, j, Math.min(N, j + 128)); await yieldFrame(); }
-    painter.paintRoads(roadmap, groundmap, extra);
-    await yieldFrame();
-    const edge = new Uint8Array(LN * LN);
-    for (let j = 0; j < LN; j++) for (let i = 0; i < LN; i++) {
-      const a = (j * 2 * N + i * 2) * 4 + 3, b = a + N * 4;
-      edge[j * LN + i] = Math.min(roadmap[a], roadmap[a + 4], roadmap[b], roadmap[b + 4]);
-    }
-    const plants = emptyPlants(), crowns = [];
-    for (let z = z0; z < z0 + N; z += 256) { outerPlants(x0, z, x0 + N, Math.min(z + 256, z0 + N), roads, core, plants); await yieldFrame(); }
-    return { x0, z0, height, roadmap, groundmap, extra, edge, arrays: plantArrays(plants, crowns), crowns, colliders: plants.colliders };
-  }
+    const hasFreshH = hi0 > 0 || hi1 < NF || hj0 > 0 || hj1 < NF;
+    const hasFresh = di0 > 0 || di1 < N || dj0 > 0 || dj1 < N;
 
-  function commit(w) {
-    ground.data.set(w.height); maskArr.set(w.roadmap, 0); maskArr.set(w.groundmap, BYTES); extraArr.set(w.extra); laneArr.set(w.edge);
-    maskTex.needsUpdate = extraTex.needsUpdate = laneTex.needsUpdate = true;
-    engine.moveGround(w.x0, w.z0);
-    terrain.uniforms.uWorld.value.set(w.x0, w.z0, 1 / N, 0);
-    terrain.tree.rebuild(ground);
-    terrain.debris.tiles.clear(); terrain.debris.carpet.key.fill(-1);
-    engine.scatter.originX = w.x0 + HALF; engine.scatter.originZ = w.z0 + HALF;
-    for (const sp of engine.scatter.species) {
-      if (!sp.coreData) sp.coreData = sp.data.slice(0, sp.n * 8);
-      if (!sp.coreClean) { const a = sp.coreData, o = []; for (let i = 0; i < a.length; i += 8) if (!inGate(a[i], a[i + 2])) o.push(...a.subarray(i, i + 8)); sp.coreClean = new Float32Array(o); }
-      if (!sp.outerKinds) sp.outerKinds = sp.kinds.map(v => v.vid);
-      const core = sp.grove ? new Float32Array(0) : sp.coreClean;
-      const kinds = sp.outerKinds, count = core.length / 8 + kinds.reduce((a, vid) => a + (vid === undefined ? 0 : w.arrays[vid].length / 8), 0);
-      const src = new Float32Array(count * 8); let at = core.length / 8; src.set(core);
-      for (let j = 0; j < kinds.length; j++) {
-        const vid = kinds[j]; if (vid === undefined) continue;
-        const a = w.arrays[vid], n = a.length / 8;
-        for (let i = 0; i < n; i++) { src.set(a.subarray(i * 8, i * 8 + 8), at * 8); src[at * 8 + 7] = j + src[at * 8 + 7] * 0.9999; at++; }
+    if (dx || dz) {
+      for (let r = 0; r < NF; r += 128) steps.push(() => {
+        for (let j = r; j < Math.min(NF, r + 128); j++) {
+          if (j >= hj0 && j < hj1) height.set(src.height.subarray((j - dz) * NF + hi0 - dx, (j - dz) * NF + hi1 - dx), j * NF + hi0);
+          if (j < N && j >= dj0 && j < dj1) {
+            const a = j * N + di0, s = (j - dz) * N + di0 - dx, len = di1 - di0;
+            roadmap.set(src.roadmap.subarray(s, s + len), a); groundmap.set(src.groundmap.subarray(s, s + len), a); extra.set(src.extra.subarray(s, s + len), a);
+          }
+        }
+      });
+    }
+    if (hasFreshH || !src) for (let r = 0; r < NF; r += 16) steps.push(() => {
+      const end = Math.min(NF, r + 16);
+      for (let j = r; j < end; j++) {
+        const k = j * NF, inRow = j >= cj0 && j < cj1, sr = inRow ? (z0 + j + CORE) * NF : 0;
+        for (let i = 0; i < NF; i++) {
+          if (freshH(i, j)) height[k + i] = inRow && i >= ci0 && i < ci1 ? core.height[sr + i + x0 + CORE] : outerHeight(core, roads, x0 + i, z0 + j, hit);
+        }
       }
-      engine.scatter.reload(sp, src);
+    });
+    if (hasFresh || !src) for (let r = 0; r < N; r += 64) steps.push(() => painter.baseGround(roadmap, groundmap, extra, height, r, Math.min(N, r + 64)));
+    if (hasFresh || !src) {
+      for (const r of roadList) steps.push(() => rasterBand(r, 1, N, x0 + 0.5, 28, (c, si, f, lat, d) => {
+        const j = (c / N) | 0, i = c % N;
+        if (!fresh(i, j)) return;
+        const coreHere = painter.inCoreRow(j) && painter.inCoreCol(i);
+        if (coreHere && r.kind !== 'gate') return;
+        const e = d - r.width[si] / 2, ce = coreHere ? coreMask.roadmap[c * 4 + 3] / 255 * 32 - 8 : 99;
+        if (e >= edgeArr[c] || e >= ce) return;
+        edgeArr[c] = e; ownerArr[c] = r.index; roadmap[c * 4 + 3] = encodeEdge(e);
+      }, { x0, z0 }, scratch));
+      for (const r of roadList) steps.push(() => rasterBand(r, 1, N, x0 + 0.5, 8, (c, si, f, lat, d) => {
+        if (ownerArr[c] !== r.index || r.open[si]) return;
+        const j = (c / N) | 0, i = c % N;
+        if (!fresh(i, j)) return;
+        const coreHere = painter.inCoreRow(j) && painter.inCoreCol(i);
+        if (coreHere && r.kind !== 'gate') return;
+        const e = d - r.width[si] / 2, t = ((j & 511) << 9) | (i & 511), q = c * 4, surf = r.surface[si];
+        const rough = surf === SURFACE.asphalt ? 0.12 : 0.55;
+        const en = e + patch[t] * rough + grain[t] * rough * 0.45;
+        const core = 1 - smoothstep(-0.55, 0.35, en);
+        const rim = smoothstep(-1.3, -0.1, en) * (1 - smoothstep(0.5, 2.1, en + broad[t]));
+        const at = r.s[si], wander = 0.3 * Math.sin(at / 21 + r.index) + 0.14 * Math.sin(at / 8.3) + r.curvature[si] * 9;
+        const track = Math.abs(lat - wander) - 0.84, wear = 0.62 + 0.38 * Math.sin(at / 31 + r.index * 2) * Math.sin(at / 13);
+        const rut = surf === SURFACE.dirt ? Math.exp(-((track / 0.32) ** 2)) * wear * core : 0;
+        roadmap[q] = core * 255; roadmap[q + 1] = rim * 255; roadmap[q + 2] = rut * 255;
+        const drift = Math.exp(-(((e - 0.7) / (e < 0.7 ? 2.3 : 1.5)) ** 2)), mid = Math.exp(-(((lat - wander) / 0.42) ** 2));
+        const laneLitter = clamp(0.1 + patch[t] * 0.5 + drift * 0.75 + mid * 0.16 - rut * 0.4);
+        const laneMoss = clamp(mid * 0.18 * (0.7 + broad[t] * 1.2) - rut);
+        const lit = groundmap[q] / 255, mos = groundmap[q + 1] / 255;
+        groundmap[q] = clamp(lit * (1 - core) + laneLitter * core + drift * 0.3 * (1 - core)) * 255;
+        groundmap[q + 1] = clamp(mos * (1 - core) * (1 - drift * 0.35) + laneMoss * core) * 255;
+        groundmap[q + 2] = groundmap[q + 2] * (1 - core * 0.85);
+        groundmap[q + 3] = Math.max(groundmap[q + 3] * (1 - core * 0.55), rut * 70 * (1 + broad[t]));
+        if (r.paved && patch[t] > 0.42) {
+          const on = (1 - smoothstep(-0.4, 0.6, e)) * (0.58 + 0.38 * patch[t] - core * laneLitter * 0.22);
+          const crumbled = clamp(Math.round(si + patch[t] * 5), 0, r.n - 1);
+          if (r.surface[crumbled] === SURFACE.asphalt) extra[q] = Math.max(extra[q], clamp(on) * 255);
+        }
+      }, { x0, z0 }, scratch));
     }
-    outerCollide.load(w.colliders, w.x0, w.z0);
-    const filtered = [];
-    for (let i = 0; i < coreCrowns.length; i += 7) {
-      const x = coreCrowns[i], z = coreCrowns[i + 1];
-      if (x >= w.x0 - 200 && x <= w.x0 + N + 200 && z >= w.z0 - 200 && z <= w.z0 + N + 200) filtered.push(...coreCrowns.subarray(i, i + 7));
-    }
-    engine.bakeVisibility(new Float32Array([...filtered, ...w.crowns]));
-    mapRefresh?.({ x0: w.x0, z0: w.z0, size: N, roadmap: w.roadmap, groundmap: w.groundmap, extra: w.extra, height: w.height });
-    cx = w.x0 + HALF; cz = w.z0 + HALF;
+    steps.push(() => {
+      for (let j = 0; j < LN; j++) for (let i = 0; i < LN; i++) {
+        const a = (j * 2 * N + i * 2) * 4 + 3, b = a + N * 4;
+        edge[j * LN + i] = Math.min(roadmap[a], roadmap[a + 4], roadmap[b], roadmap[b + 4]);
+      }
+    });
+    for (let z = z0; z < z0 + N; z += 256) steps.push(() => outerPlants(x0, z, x0 + N, Math.min(z + 256, z0 + N), roads, core, plants));
+    steps.push(() => ({ x0, z0, height, roadmap, groundmap, extra, edge, arrays: plantArrays(plants, crowns), crowns, colliders: plants.colliders }));
+    return { x0, z0, tx: x0 + HALF, tz: z0 + HALF, steps, at: 0, result: null };
   }
 
   const outerCollide = createOuterColliders();
   const ocOut = {};
   const proxy = Object.create(core);
-  proxy.size = OUTER; proxy.half = OHALF; proxy.border = OHALF - 60;
+  proxy.size = OUTER; proxy.half = OHALF; proxy.border = OHALF - 260;
   proxy.roads = [...core.roads, ...roadList];
   proxy.heightAt = terrain.heightAt;
   proxy.terrainAt = terrain.heightAt;
@@ -325,24 +314,83 @@ export function createStream(engine, core, terrain, assets, coreCrowns, variantC
     return best;
   };
 
-  let cx = 0, cz = 0, busy = false, wanted = null, mapRefresh = null;
+  let cx = 0, cz = 0, cur = null, job = null, mapRefresh = null, staged = null;
+  const snap = () => cur || (cur = {
+    x0: -HALF, z0: -HALF, height: ground.data,
+    roadmap: maskArr.subarray(0, BYTES), groundmap: maskArr.subarray(BYTES, BYTES * 2),
+    extra: extraArr, edge: laneArr, arrays: [], crowns: [], colliders: [],
+  });
   const target = v => clamp(Math.round(v / SHIFT) * SHIFT, -MAXC, MAXC);
-  function start(tx, tz) {
-    busy = true;
-    build(tx - HALF, tz - HALF).then(w => commit(w)).then(() => {
-      busy = false;
-      if (wanted) { const [wx, wz] = wanted; wanted = null; if (Math.max(Math.abs(wx - cx), Math.abs(wz - cz)) >= SHIFT * 2) start(wx, wz); }
-    }, e => { console.error(e?.stack || e); busy = false; });
+  const far = (tx, tz) => Math.max(Math.abs(tx - cx), Math.abs(tz - cz)) >= SHIFT;
+
+  function beginCommit(w) {
+    ground.data.set(w.height); maskArr.set(w.roadmap, 0); maskArr.set(w.groundmap, BYTES); extraArr.set(w.extra); laneArr.set(w.edge);
+    maskTex.needsUpdate = extraTex.needsUpdate = laneTex.needsUpdate = true;
+    engine.moveGround(w.x0, w.z0);
+    terrain.uniforms.uWorld.value.set(w.x0, w.z0, 1 / N, 0);
+    terrain.tree.rebuild(ground);
+    terrain.debris.tiles.clear(); terrain.debris.carpet.key.fill(-1);
+    outerCollide.load(w.colliders, w.x0, w.z0);
+    const filtered = [];
+    for (let i = 0; i < coreCrowns.length; i += 7) {
+      const x = coreCrowns[i], z = coreCrowns[i + 1];
+      if (x >= w.x0 - 200 && x <= w.x0 + N + 200 && z >= w.z0 - 200 && z <= w.z0 + N + 200) filtered.push(...coreCrowns.subarray(i, i + 7));
+    }
+    engine.scatter.originX = w.x0 + HALF; engine.scatter.originZ = w.z0 + HALF;
+    staged = { w, crowns: new Float32Array([...filtered, ...w.crowns]), i: 0 };
+    cur = w; cx = w.x0 + HALF; cz = w.z0 + HALF;
   }
-  function update(x, z) {
-    const tx = target(x), tz = target(z);
-    if (busy) { if (Math.max(Math.abs(tx - cx), Math.abs(tz - cz)) >= SHIFT * 2) wanted = [tx, tz]; return; }
-    if (Math.max(Math.abs(tx - cx), Math.abs(tz - cz)) < SHIFT * 2) return;
-    start(tx, tz);
+
+  function work(budget) {
+    const t0 = performance.now();
+    if (staged) {
+      while (staged.i < engine.scatter.species.length && performance.now() - t0 < budget) {
+        const sp = engine.scatter.species[staged.i++];
+        if (!sp.coreData) sp.coreData = sp.data.slice(0, sp.n * 8);
+        if (!sp.coreClean) { const a = sp.coreData, o = []; for (let i = 0; i < a.length; i += 8) if (!inGate(a[i], a[i + 2])) o.push(...a.subarray(i, i + 8)); sp.coreClean = new Float32Array(o); }
+        if (!sp.outerKinds) sp.outerKinds = sp.kinds.map(v => v.vid);
+        const base = sp.grove ? new Float32Array(0) : sp.coreClean, kinds = sp.outerKinds;
+        const w = staged.w, count = base.length / 8 + kinds.reduce((a, vid) => a + (vid === undefined ? 0 : w.arrays[vid].length / 8), 0);
+        const src = new Float32Array(count * 8); let at = base.length / 8; src.set(base);
+        for (let j = 0; j < kinds.length; j++) {
+          const vid = kinds[j]; if (vid === undefined) continue;
+          const a = w.arrays[vid], n = a.length / 8;
+          for (let i = 0; i < n; i++) { src.set(a.subarray(i * 8, i * 8 + 8), at * 8); src[at * 8 + 7] = j + src[at * 8 + 7] * 0.9999; at++; }
+        }
+        engine.scatter.reload(sp, src);
+      }
+      if (staged.i >= engine.scatter.species.length) {
+        engine.bakeVisibility(staged.crowns);
+        mapRefresh?.({ x0: staged.w.x0, z0: staged.w.z0, size: N, roadmap: staged.w.roadmap, groundmap: staged.w.groundmap, extra: staged.w.extra, height: staged.w.height });
+        staged = null;
+      }
+      return;
+    }
+    if (!job) return;
+    while (job.at < job.steps.length && performance.now() - t0 < budget) {
+      const out = job.steps[job.at++](); if (job.at === job.steps.length && out) job.result = out;
+    }
+    if (job.result) {
+      const ready = job.result, tx = job.tx, tz = job.tz;
+      job = null;
+      if (far(tx, tz)) beginCommit(ready);
+    }
+  }
+
+  function update(x, z, vx = 0, vz = 0) {
+    const px = clamp(x + vx * LOOK, -OHALF, OHALF), pz = clamp(z + vz * LOOK, -OHALF, OHALF);
+    const margin = HALF - 256;
+    const approach = Math.max(Math.abs(x - cx), Math.abs(z - cz), Math.abs(px - cx), Math.abs(pz - cz)) > margin;
+    const want = target(px), wanz = target(pz), now = target(x), noz = target(z);
+    const need = !approach ? null : far(now, noz) ? [now, noz] : far(want, wanz) ? [want, wanz] : null;
+    if (job && (!need || job.tx !== need[0] || job.tz !== need[1])) job = null;
+    if (!job && need) job = createJob(need[0] - HALF, need[1] - HALF, snap());
+    work(need && far(now, noz) && !job?.result ? 8 : 5);
   }
 
   return {
     proxy, roads, update, setMapRefresh(fn) { mapRefresh = fn; },
-    get center() { return [cx, cz]; }, get busy() { return busy; }, outerCollide,
+    get center() { return [cx, cz]; }, get busy() { return !!job || !!staged; }, outerCollide,
+    get dbg() { return { at: job?.at, len: job?.steps.length, tx: job?.tx, tz: job?.tz, res: !!job?.result, staged: staged?.i }; },
   };
 }

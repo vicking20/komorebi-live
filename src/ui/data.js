@@ -10,6 +10,13 @@ export const PAINTS = [
   { id: 'ginkgo', name: 'Ginkgo Yellow', text: 'Autumn leaves in their best week', srgb: '#c4942a', flake: '#ffd77a', metal: 0.3 },
   { id: 'nebel', name: 'Mist Silver', text: 'Cool silver that takes on any mood', srgb: '#8d9595', flake: '#e4ecec', metal: 0.8 },
   { id: 'schnee', name: 'Snow White', text: 'Clear, with a fine pearl', srgb: '#dcdcd6', flake: '#ffffff', metal: 0.15 },
+  { id: 'mizu', name: 'River Blue', text: 'Bright as the creek in clear weather', srgb: '#285f7a', flake: '#7fc5dc', metal: 0.45 },
+  { id: 'sakura', name: 'Blossom Pink', text: 'Pale petals drifting over the lane', srgb: '#cf8a98', flake: '#ffd3dc', metal: 0.25 },
+  { id: 'midori', name: 'Moss Green', text: 'Soft green of the shaded stones', srgb: '#5d7340', flake: '#b3c982', metal: 0.35 },
+  { id: 'kogane', name: 'Copper Orange', text: 'Warm lacquer with a bronze glint', srgb: '#a85426', flake: '#f0ab66', metal: 0.65 },
+  { id: 'sumi', name: 'Charcoal', text: 'Quiet dark grey, almost matte', srgb: '#2b2e30', flake: '#6d7275', metal: 0.3 },
+  { id: 'asagi', name: 'Sky Teal', text: 'The blue that opens between the trees', srgb: '#1f6a6b', flake: '#73c4be', metal: 0.5 },
+  { id: 'shiro', name: 'Ivory', text: 'Warm pale cream, softly metallic', srgb: '#e2d8c5', flake: '#fff6e4', metal: 0.2 },
 ];
 
 export const RIMS = [
@@ -18,6 +25,17 @@ export const RIMS = [
   { id: 'schwarz', name: 'Black', srgb: '#111314' },
   { id: 'silber', name: 'Silver', srgb: '#b4b9bb' },
   { id: 'gold', name: 'Matte Gold', srgb: '#a98a4c' },
+  { id: 'kupfer', name: 'Copper', srgb: '#a65e3c' },
+  { id: 'eis', name: 'Ice Blue', srgb: '#8ea9b8' },
+  { id: 'oliv', name: 'Olive', srgb: '#6d7450' },
+  { id: 'rosa', name: 'Rose', srgb: '#b47e81' },
+  { id: 'weiss', name: 'Chalk White', srgb: '#dcd8ce' },
+];
+
+export const RIM_STYLES = [
+  { id: 'kazakiri', name: 'Kazakiri', text: 'Nine swept blades' },
+  { id: 'tsuru', name: 'Tsuru', text: 'Five broad spokes' },
+  { id: 'kagome', name: 'Kagome', text: 'Twelve fine spokes' },
 ];
 
 export const CONDITIONS = [
@@ -41,6 +59,7 @@ export const CARS = [
   { id: 'akari', name: 'Akari GT', specs: [['Power', '680 hp'], ['Torque', '620 Nm'], ['Weight', '1,420 kg']] },
   { id: 'hikari', name: 'Hikari S', specs: [['Power', '610 hp'], ['Torque', '615 Nm'], ['Weight', '1,290 kg']] },
   { id: 'momiji', name: 'Momiji R', specs: [['Power', '650 hp'], ['Torque', '630 Nm'], ['Weight', '1,520 kg']] },
+  { id: 'kumo', name: 'Kumo C', specs: [['Power', '700 hp'], ['Torque', '640 Nm'], ['Weight', '1,490 kg']] },
 ];
 /** Car card in the garage. The numbers match src/game/vehicle/params.js. */
 export const MODEL = CARS[0];

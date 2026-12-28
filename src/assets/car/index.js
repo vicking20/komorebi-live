@@ -7,6 +7,7 @@ import { simplify } from '../../core/decimate.js';
 import { LAYER } from '../../core/layers.js';
 import { createCarMaterials } from './materials.js';
 import { createDriverRig } from './fittings/rig.js';
+import { RIM_STYLE_DEFS } from './fittings/wheel.js';
 import { CAR } from './spec.js';
 
 export const TINTS = { [0x7c7e82]: 'wool' };
@@ -69,6 +70,7 @@ export function createCar(engine, set) {
     },
     setPaint({ srgb, flake, metal }) { u.uPaint.value.set(srgb).multiplyScalar(0.8); u.uFlake.value.set(flake); u.uPaintMetal.value = metal; },
     setRim(srgb) { u.uRim.value.set(srgb); },
+    setRimStyle(id) { const s = RIM_STYLE_DEFS[id] || RIM_STYLE_DEFS.kazakiri; u.uBlades.value = s.blades; u.uSweep.value = s.sweep; },
   };
   return car;
 }
